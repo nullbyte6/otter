@@ -58,7 +58,7 @@ impl Terminal {
         let bar: Rc<VecModel<TabInfo>> = Rc::new(VecModel::default());
         if let Some(opened) = window.upgrade() {
             opened.set_tabs(ModelRc::from(Rc::clone(&bar)));
-            appearance::show(&opened, &settings);
+            appearance::show(&opened, &settings, &fonts);
         }
         let mut terminal: Self = Self {
             renderer,
@@ -184,7 +184,7 @@ impl Terminal {
         if let Err(error) = self.settings.save() {
             eprintln!("Otter could not save the settings: {error}");
         }
-        appearance::show(window, &self.settings);
+        appearance::show(window, &self.settings, &self.fonts);
         self.apply_font();
     }
 
@@ -207,7 +207,7 @@ impl Terminal {
         };
         window.set_active_tab(tab.id);
         let snapshot: Snapshot = tab.session.snapshot();
-        let scheme: Scheme = Scheme::new(self.settings.theme, appearance::accent(window));
+        let scheme: Scheme = Scheme::new(self.settings.appearance, appearance::accent(window));
         self.first_line = snapshot.first_line;
         let marked: Option<(Position, Position)> = self.marked();
         match self.renderer.draw(

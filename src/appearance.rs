@@ -1,15 +1,15 @@
 //! Gives the settings to the interface.
 
-use slint::{Color, ComponentHandle, ModelRc, VecModel};
+use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::colors::Rgb;
-use crate::settings::{ACCENTS, Settings};
+use crate::settings::{ACCENTS, Fonts, Settings};
 use crate::{AppWindow, Look, SettingsView};
 
 /// Shows the settings in the window and in its panel.
-pub fn show(window: &AppWindow, settings: &Settings) {
+pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts) {
     let look: Look<'_> = window.global::<Look>();
-    look.set_theme(i32::from(settings.theme));
+    look.set_appearance(i32::from(settings.appearance));
     look.set_system_accent(settings.accent < 0);
     let chosen: Rgb = usize::try_from(settings.accent)
         .ok()
@@ -22,14 +22,16 @@ pub fn show(window: &AppWindow, settings: &Settings) {
     look.set_animations(settings.animations);
     let accents: Vec<Color> = ACCENTS.into_iter().map(color).collect();
     window.set_accents(ModelRc::new(VecModel::from(accents)));
+    window.set_interface_fonts(names(&fonts.interface));
+    window.set_terminal_fonts(names(&fonts.terminal));
     window.set_settings(SettingsView {
-        theme: i32::from(settings.theme),
+        appearance: i32::from(settings.appearance),
         accent: settings.accent,
         roundness: settings.roundness,
         interface_size: settings.interface_size,
-        interface_font: settings.interface_font.as_str().into(),
+        interface_font: place(&fonts.interface, &settings.interface_font),
         terminal_size: settings.terminal_size,
-        terminal_font: settings.terminal_font.as_str().into(),
+        terminal_font: place(&fonts.terminal, &settings.terminal_font),
     });
 }
 
@@ -37,6 +39,23 @@ pub fn show(window: &AppWindow, settings: &Settings) {
 pub fn accent(window: &AppWindow) -> Rgb {
     let accent: Color = window.global::<Look>().get_accent();
     [accent.red(), accent.green(), accent.blue()]
+}
+
+/// Font names as the interface lists them.
+fn names(fonts: &[&str]) -> ModelRc<SharedString> {
+    let names: Vec<SharedString> = fonts
+        .iter()
+        .map(|font: &&str| SharedString::from(*font))
+        .collect();
+    ModelRc::new(VecModel::from(names))
+}
+
+/// Place of a font in its list.
+fn place(fonts: &[&str], chosen: &str) -> i32 {
+    fonts
+        .iter()
+        .position(|font: &&str| *font == chosen)
+        .unwrap_or(0) as i32
 }
 
 /// A color as Slint takes it.

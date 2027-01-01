@@ -2,9 +2,10 @@
 
 import { Palette } from "std-widgets.slint";
 
-/// The look that the settings give. A `theme` of 0 is dark, 1 black and 2 light.
+/// The look that the settings give. An `appearance` of 1 to 5 goes from light through
+/// soft light, dark and deep dark to black, as in Koi.
 export global Look {
-    in property <int> theme;
+    in property <int> appearance: 4;
     in property <bool> system-accent;
     in property <color> chosen-accent;
     in property <float> roundness: 1;
@@ -12,13 +13,16 @@ export global Look {
     in property <length> text-size: 13px;
     in property <bool> animations: true;
 
+    property <bool> light: root.appearance <= 2;
+
     out property <float> scale: root.text-size / 13px;
     out property <color> accent: root.system-accent ? Palette.accent-background : root.chosen-accent;
-    out property <color> background: root.theme == 2 ? #fafafa : root.theme == 1 ? #000000 : #0c0c0c;
-    out property <color> bar: root.theme == 2 ? #e8e8e8 : root.theme == 1 ? #111111 : #1f1f1f;
-    out property <color> hover: root.theme == 2 ? #d8d8d8 : root.theme == 1 ? #262626 : #333333;
-    out property <color> text: root.theme == 2 ? #1c1c1c : #f2f2f2;
-    out property <color> muted: root.theme == 2 ? #5c5c5c : #999999;
+    out property <color> background: [#fafafa, #e8e8e8, #1c1c1c, #0c0c0c, #000000][root.appearance - 1];
+    out property <color> bar: [#e8e8e8, #d6d6d6, #2b2b2b, #1f1f1f, #111111][root.appearance - 1];
+    out property <color> hover: [#d8d8d8, #c8c8c8, #3d3d3d, #333333, #262626][root.appearance - 1];
+    out property <color> text: root.light ? #1c1c1c : #f2f2f2;
+    out property <color> muted: root.light ? #5c5c5c : #999999;
+    out property <color> outline: root.text.with-alpha(0.2);
 
     out property <duration> quick: root.animations ? 120ms : 0ms;
     out property <duration> calm: root.animations ? 220ms : 0ms;

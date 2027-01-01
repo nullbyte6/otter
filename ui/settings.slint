@@ -1,11 +1,11 @@
 //! The panel that changes the look of Otter.
 
 import { Look } from "look.slint";
-import { FlatButton, Label, Stepper, Toggle } from "controls.slint";
+import { Caption, Label, LabeledSlider, NamedDropdown, OptionRow, Swatch, Toggle } from "controls.slint";
 
 /// What the panel can change.
 export enum Setting {
-    theme,
+    appearance,
     accent,
     roundness,
     interface-size,
@@ -15,52 +15,30 @@ export enum Setting {
     animations,
 }
 
-/// The values that the panel shows.
+/// The values that the panel shows. The fonts are places in their lists.
 export struct SettingsView {
-    theme: int,
+    appearance: int,
     accent: int,
     roundness: int,
     interface-size: int,
-    interface-font: string,
+    interface-font: int,
     terminal-size: int,
-    terminal-font: string,
-}
-
-/// A round sample of an accent color.
-component Swatch inherits Rectangle {
-    in property <color> tint;
-    in property <bool> selected;
-
-    callback clicked();
-
-    width: 22px;
-    height: 22px;
-    border-radius: self.height / 2 * min(1, Look.roundness);
-    border-width: root.selected ? 2px : 0px;
-    border-color: Look.text;
-    animate border-width { duration: Look.quick; }
-
-    Rectangle {
-        width: 14px;
-        height: 14px;
-        border-radius: self.height / 2 * min(1, Look.roundness);
-        background: root.tint;
-    }
-
-    TouchArea {
-        clicked => { root.clicked(); }
-    }
+    terminal-font: int,
 }
 
 /// The settings, one below another.
 export component SettingsPanel inherits Rectangle {
     in property <SettingsView> values;
     in property <[color]> accents;
-    in property <color> system-accent;
+    in property <[string]> interface-fonts;
+    in property <[string]> terminal-fonts;
+
+    property <[string]> appearances: [@tr("Light"), @tr("Soft light"), @tr("Dark"), @tr("Deep dark"), @tr("OLED black")];
+    property <[string]> accent-names: [@tr("Coral"), @tr("Teal"), @tr("Green"), @tr("Blue"), @tr("Purple"), @tr("Gold"), @tr("Orange"), @tr("Pink")];
 
     callback changed(setting: Setting, value: int);
 
-    width: 270px * Look.scale;
+    width: 290px * Look.scale;
     background: Look.bar;
     border-radius: 10px * Look.roundness;
     border-width: 1px;
@@ -76,84 +54,93 @@ export component SettingsPanel inherits Rectangle {
             width: parent.width;
             alignment: start;
             padding: 14px;
-            spacing: 12px;
+            spacing: 8px;
 
-            Label {
-                text: @tr("Theme");
-                color: Look.muted;
+            Caption {
+                text: @tr("Appearance");
             }
 
-            HorizontalLayout {
-                spacing: 4px;
+            LabeledSlider {
+                label: @tr("Theme");
+                limits: { minimum: 1, maximum: 5, step: 1 };
+                value: root.values.appearance;
+                value-text: root.appearances[self.value - 1];
+                edited(value) => { root.changed(Setting.appearance, value); }
+            }
 
-                for name[index] in [@tr("Dark"), @tr("Black"), @tr("Light")]: FlatButton {
-                    background: root.values.theme == index ? Look.accent.with-alpha(0.35) : Look.hover.with-alpha(0.5);
-                    clicked => { root.changed(Setting.theme, index); }
-                    Label {
-                        text: name;
-                        horizontal-alignment: center;
-                    }
-                }
+            NamedDropdown {
+                label: @tr("Font");
+                options: root.interface-fonts;
+                selected: root.values.interface-font;
+                chosen(index) => { root.changed(Setting.interface-font, index); }
+            }
+
+            LabeledSlider {
+                label: @tr("Text size");
+                unit: " px";
+                limits: { minimum: 11, maximum: 18, step: 1 };
+                value: root.values.interface-size;
+                edited(value) => { root.changed(Setting.interface-size, value); }
+            }
+
+            LabeledSlider {
+                label: @tr("Corner roundness");
+                unit: "%";
+                limits: { minimum: 0, maximum: 150, step: 10 };
+                value: root.values.roundness;
+                edited(value) => { root.changed(Setting.roundness, value); }
             }
 
             Label {
                 text: @tr("Accent color");
-                color: Look.muted;
+                accessible-role: none;
+            }
+
+            OptionRow {
+                label: @tr("Use the Windows accent");
+                selected: root.values.accent < 0;
+                clicked => { root.changed(Setting.accent, -1); }
             }
 
             HorizontalLayout {
                 alignment: start;
-                spacing: 4px;
+                spacing: 3px;
 
                 for tint[index] in root.accents: Swatch {
+                    label: root.accent-names[index];
                     tint: tint;
                     selected: root.values.accent == index;
                     clicked => { root.changed(Setting.accent, index); }
                 }
             }
 
-            Toggle {
-                name: @tr("Use the Windows accent");
-                on: root.values.accent < 0;
-                toggled => {
-                    root.changed(Setting.accent, root.values.accent < 0 ? 0 : -1);
-                }
+            Caption {
+                text: @tr("Terminal");
             }
 
-            Stepper {
-                name: @tr("Corner roundness");
-                value: root.values.roundness + "%";
-                stepped(direction) => { root.changed(Setting.roundness, direction); }
+            NamedDropdown {
+                label: @tr("Code font");
+                options: root.terminal-fonts;
+                selected: root.values.terminal-font;
+                chosen(index) => { root.changed(Setting.terminal-font, index); }
             }
 
-            Stepper {
-                name: @tr("Interface font");
-                value: root.values.interface-font;
-                stepped(direction) => { root.changed(Setting.interface-font, direction); }
+            LabeledSlider {
+                label: @tr("Code size");
+                unit: " px";
+                limits: { minimum: 10, maximum: 28, step: 1 };
+                value: root.values.terminal-size;
+                edited(value) => { root.changed(Setting.terminal-size, value); }
             }
 
-            Stepper {
-                name: @tr("Interface text size");
-                value: root.values.interface-size + " px";
-                stepped(direction) => { root.changed(Setting.interface-size, direction); }
-            }
-
-            Stepper {
-                name: @tr("Terminal font");
-                value: root.values.terminal-font;
-                stepped(direction) => { root.changed(Setting.terminal-font, direction); }
-            }
-
-            Stepper {
-                name: @tr("Terminal text size");
-                value: root.values.terminal-size + " px";
-                stepped(direction) => { root.changed(Setting.terminal-size, direction); }
+            Caption {
+                text: @tr("Effects");
             }
 
             Toggle {
-                name: @tr("Animations");
-                on: Look.animations;
-                toggled => { root.changed(Setting.animations, 0); }
+                label: @tr("Animations");
+                checked: Look.animations;
+                toggled => { root.changed(Setting.animations, Look.animations ? 0 : 1); }
             }
         }
     }

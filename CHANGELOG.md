@@ -6,6 +6,7 @@
 - Add animations, which the settings can turn off.
 - Fix the settings location, which is now `.otter` in the user folder.
 - Update the active tab, which no longer has a colored line.
+- Update the settings panel with the controls of Koi and its five themes.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.

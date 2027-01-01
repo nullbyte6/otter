@@ -48,7 +48,7 @@ pub struct Fonts {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub theme: u8,
+    pub appearance: u8,
     pub accent: i32,
     pub roundness: i32,
     pub interface_size: i32,
@@ -62,7 +62,7 @@ impl Default for Settings {
     /// The look of a new installation. Empty fonts stand for the first installed one.
     fn default() -> Self {
         Self {
-            theme: 0,
+            appearance: 4,
             accent: 0,
             roundness: 100,
             interface_size: 13,
@@ -97,29 +97,17 @@ impl Settings {
         std::fs::write(path, serde_json::to_vec_pretty(self)?)
     }
 
-    /// Applies a change of the panel.
-    ///
-    /// The theme and the accent take `value` as it is. The others move one step towards
-    /// its sign, and the animations switch.
+    /// Applies a change of the panel. A font is given by its place in the installed ones.
     pub fn change(&mut self, setting: Setting, value: i32, fonts: &Fonts) {
-        let step: i32 = value.signum();
         match setting {
-            Setting::Theme => self.theme = value.clamp(0, 2) as u8,
+            Setting::Appearance => self.appearance = value.clamp(1, 5) as u8,
             Setting::Accent => self.accent = value.clamp(-1, ACCENTS.len() as i32 - 1),
-            Setting::Roundness => self.roundness = (self.roundness + 10 * step).clamp(0, 150),
-            Setting::InterfaceSize => {
-                self.interface_size = (self.interface_size + step).clamp(11, 18);
-            }
-            Setting::InterfaceFont => {
-                self.interface_font = neighbor(&fonts.interface, &self.interface_font, step);
-            }
-            Setting::TerminalSize => {
-                self.terminal_size = (self.terminal_size + step).clamp(10, 28);
-            }
-            Setting::TerminalFont => {
-                self.terminal_font = neighbor(&fonts.terminal, &self.terminal_font, step);
-            }
-            Setting::Animations => self.animations = !self.animations,
+            Setting::Roundness => self.roundness = value.clamp(0, 150),
+            Setting::InterfaceSize => self.interface_size = value.clamp(11, 18),
+            Setting::InterfaceFont => choose(&mut self.interface_font, &fonts.interface, value),
+            Setting::TerminalSize => self.terminal_size = value.clamp(10, 28),
+            Setting::TerminalFont => choose(&mut self.terminal_font, &fonts.terminal, value),
+            Setting::Animations => self.animations = value != 0,
         }
     }
 }
@@ -136,12 +124,12 @@ fn keep_installed(font: &mut String, installed: &[&str]) {
     }
 }
 
-/// The font some places away in a list, going around the ends.
-fn neighbor(fonts: &[&str], current: &str, places: i32) -> String {
-    let index: i32 = fonts
-        .iter()
-        .position(|font: &&str| *font == current)
-        .unwrap_or(0) as i32;
-    let next: i32 = (index + places).rem_euclid(fonts.len() as i32);
-    fonts[next as usize].to_string()
+/// Takes the font at a place of the installed ones, if there is one there.
+fn choose(font: &mut String, installed: &[&str], index: i32) {
+    if let Some(chosen) = usize::try_from(index)
+        .ok()
+        .and_then(|index: usize| installed.get(index))
+    {
+        *font = chosen.to_string();
+    }
 }

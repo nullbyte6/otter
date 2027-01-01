@@ -14,11 +14,13 @@ pub struct Scheme {
 }
 
 impl Scheme {
-    /// The colors of a theme, with a selection tinted by the accent.
-    pub fn new(theme: u8, accent: Rgb) -> Self {
-        let (foreground, background, basic): (Rgb, Rgb, [Rgb; 16]) = match theme {
-            1 => ([204, 204, 204], [0, 0, 0], DARK),
-            2 => ([56, 58, 66], [250, 250, 250], LIGHT),
+    /// The colors of an appearance, from 1, light, to 5, black, with a selection tinted by the accent.
+    pub fn new(appearance: u8, accent: Rgb) -> Self {
+        let (foreground, background, basic): (Rgb, Rgb, [Rgb; 16]) = match appearance {
+            1 => ([56, 58, 66], [250, 250, 250], LIGHT),
+            2 => ([56, 58, 66], [232, 232, 232], LIGHT),
+            3 => ([204, 204, 204], [28, 28, 28], DARK),
+            5 => ([204, 204, 204], [0, 0, 0], DARK),
             _ => ([204, 204, 204], [12, 12, 12], DARK),
         };
         Self {

@@ -80,6 +80,8 @@ export component AppWindow inherits Window {
     in property <bool> scrolling;
     in property <SettingsView> settings;
     in property <[color]> accents;
+    in property <[string]> interface-fonts;
+    in property <[string]> terminal-fonts;
 
     in-out property <bool> settings-open;
 
@@ -233,6 +235,8 @@ export component AppWindow inherits Window {
             visible: self.x < parent.width;
             values: root.settings;
             accents: root.accents;
+            interface-fonts: root.interface-fonts;
+            terminal-fonts: root.terminal-fonts;
             animate x { duration: Look.calm; easing: ease-out; }
             changed(setting, value) => { root.setting-changed(setting, value); }
         }

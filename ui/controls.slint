@@ -1,4 +1,5 @@
-//! Small controls of the tab bar and of the settings.
+//! Controls of the tab bar and of the settings. Those of the settings look like the ones
+//! of Koi.
 
 import { Look } from "look.slint";
 
@@ -27,86 +28,381 @@ export component Label inherits Text {
     overflow: elide;
 }
 
-/// A name with a value that two buttons change.
-export component Stepper inherits VerticalLayout {
-    in property <string> name;
-    in property <string> value;
+/// Small gray title above a group of options.
+export component Caption inherits Label {
+    color: Look.muted;
+    font-size: Look.text-size - 1px;
+    font-weight: 600;
+}
 
-    callback stepped(direction: int);
+/// Lifts or drops what is placed inside it once each time `active` turns on, and shrinks
+/// it a little while `pressed`.
+component Motion inherits Rectangle {
+    in property <length> travel;
+    in property <bool> active;
+    in property <bool> pressed;
+
+    property <int> requested;
+    property <float> plays: root.requested;
+    property <float> swell: sin((root.plays - floor(root.plays)) * 180deg);
+
+    changed active => {
+        if (self.active) {
+            self.requested += 1;
+        }
+    }
+
+    animate plays {
+        duration: Look.animations ? 450ms : 0ms;
+        easing: ease-out;
+    }
+
+    Rectangle {
+        y: root.travel * root.swell;
+        transform-origin: { x: self.width / 2, y: self.height / 2 };
+        transform-scale: root.pressed ? 0.88 : 1;
+        animate transform-scale { duration: Look.quick; easing: ease-out; }
+
+        @children
+    }
+}
+
+/// Limits of a slider and the distance between its positions.
+export struct SliderLimits {
+    minimum: int,
+    maximum: int,
+    step: int,
+}
+
+/// Caption, current value, shown as `value-text`, and a track that is dragged. It never
+/// takes the keyboard, which stays with the terminal.
+export component LabeledSlider inherits VerticalLayout {
+    in property <string> label;
+    in property <string> unit;
+    in property <SliderLimits> limits;
+    in property <int> value;
+    in property <string> value-text: root.value + root.unit;
+
+    callback edited(value: int);
+
+    property <float> fraction: (root.value - root.limits.minimum)
+        / (root.limits.maximum - root.limits.minimum);
+
+    function move-to(target: int) {
+        if (clamp(target, root.limits.minimum, root.limits.maximum) != root.value) {
+            root.edited(clamp(target, root.limits.minimum, root.limits.maximum));
+        }
+    }
+
+    function move-to-position(position: length, width: length) {
+        root.move-to(root.limits.minimum + round(clamp(position / width, 0, 1)
+            * (root.limits.maximum - root.limits.minimum) / root.limits.step) * root.limits.step);
+    }
 
     spacing: 4px;
-
-    Label {
-        text: root.name;
-        color: Look.muted;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.limits.minimum;
+    accessible-value-maximum: root.limits.maximum;
+    accessible-value-step: root.limits.step;
+    accessible-action-increment => {
+        root.move-to(root.value + root.limits.step);
+    }
+    accessible-action-decrement => {
+        root.move-to(root.value - root.limits.step);
     }
 
     HorizontalLayout {
-        spacing: 4px;
-
-        FlatButton {
-            width: self.min-width;
-            clicked => { root.stepped(-1); }
-            Label {
-                text: "‹";
-                horizontal-alignment: center;
-            }
-        }
-
         Label {
-            text: root.value;
-            horizontal-alignment: center;
+            text: root.label;
             horizontal-stretch: 1;
         }
 
-        FlatButton {
-            width: self.min-width;
-            clicked => { root.stepped(1); }
-            Label {
-                text: "›";
-                horizontal-alignment: center;
+        Label {
+            text: root.value-text;
+            color: Look.muted;
+        }
+    }
+
+    Rectangle {
+        height: 24px;
+
+        track := Rectangle {
+            x: 8px;
+            y: (parent.height - self.height) / 2;
+            width: parent.width - 16px;
+            height: 4px;
+            border-radius: 2px;
+            background: Look.text.with-alpha(0.15);
+
+            Rectangle {
+                x: 0px;
+                width: parent.width * root.fraction;
+                border-radius: 2px;
+                background: Look.accent;
+            }
+        }
+
+        Rectangle {
+            x: track.x + track.width * root.fraction - self.width / 2;
+            y: (parent.height - self.height) / 2;
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            background: Look.accent;
+        }
+
+        touch := TouchArea {
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                    root.move-to-position(self.mouse-x - track.x, track.width);
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.move-to-position(self.mouse-x - track.x, track.width);
+                }
             }
         }
     }
 }
 
-/// A name with a switch.
+/// Square mark and its label; clicking anywhere on the row flips it.
 export component Toggle inherits Rectangle {
-    in property <string> name;
-    in property <bool> on;
+    in property <string> label;
+    in property <bool> checked;
 
     callback toggled();
 
-    height: 26px * Look.scale;
+    height: 24px * Look.scale;
 
-    Label {
-        x: 0;
-        width: parent.width - track.width - 8px;
-        height: 100%;
-        text: root.name;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        root.toggled();
     }
 
-    track := Rectangle {
-        x: parent.width - self.width;
+    Motion {
+        x: 0px;
         y: (parent.height - self.height) / 2;
-        width: 34px;
-        height: 18px;
-        border-radius: self.height / 2 * min(1, Look.roundness);
-        background: root.on ? Look.accent : Look.hover;
-        animate background { duration: Look.quick; }
+        width: 16px;
+        height: 16px;
+        travel: -2.5px;
+        active: touch.has-hover || root.checked;
+        pressed: touch.pressed;
 
         Rectangle {
-            x: root.on ? parent.width - self.width - 3px : 3px;
-            y: 3px;
-            width: 12px;
-            height: 12px;
-            border-radius: self.height / 2 * min(1, Look.roundness);
-            background: white;
-            animate x { duration: Look.quick; easing: ease-out; }
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: root.checked ? Look.accent : Look.muted;
+            background: root.checked ? Look.accent : transparent;
+            animate background, border-color { duration: Look.quick; }
         }
     }
 
-    TouchArea {
-        clicked => { root.toggled(); }
+    Label {
+        x: 24px;
+        width: parent.width - self.x;
+        height: parent.height;
+        text: root.label;
+        accessible-role: none;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.toggled();
+        }
+    }
+}
+
+/// Row that can be picked, marked with the accent color when selected.
+export component OptionRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+
+    callback clicked();
+
+    height: 34px * Look.scale;
+    border-radius: 10px * Look.roundness;
+    border-width: root.selected ? 1px : 0px;
+    border-color: Look.accent;
+    background: touch.has-hover ? Look.text.with-alpha(0.1) : transparent;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Label {
+        x: 12px;
+        width: parent.width - 24px;
+        height: 100%;
+        text: root.label;
+        accessible-role: none;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// Round sample of an accent color.
+export component Swatch inherits Rectangle {
+    in property <string> label;
+    in property <color> tint;
+    in property <bool> selected;
+
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    border-width: root.selected ? 2px : 0px;
+    border-color: Look.text;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Motion {
+        travel: -2.5px;
+        active: touch.has-hover;
+        pressed: touch.pressed;
+
+        Rectangle {
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: root.tint;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// Field that shows the chosen option and opens the list of the others.
+component Dropdown inherits Rectangle {
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> selected;
+
+    callback chosen(index: int);
+
+    height: 36px * Look.scale;
+    border-radius: 10px * Look.roundness;
+    border-width: 1px;
+    border-color: Look.outline;
+    background: touch.has-hover ? Look.text.with-alpha(0.1) : transparent;
+
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.options[root.selected];
+    accessible-action-default => {
+        list.show();
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 8px;
+
+        Label {
+            horizontal-stretch: 1;
+            text: root.options[root.selected];
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Motion {
+                width: 18px;
+                height: 18px;
+                travel: 2.5px;
+                active: touch.has-hover;
+                pressed: touch.pressed;
+
+                Path {
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: "M 6 9 L 12 15 L 18 9";
+                    stroke: Look.muted;
+                    stroke-width: 1.5px;
+                    fill: transparent;
+                }
+            }
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            list.show();
+        }
+    }
+
+    list := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: root.width;
+        height: root.options.length * (root.height - 2px) + 8px;
+
+        Rectangle {
+            border-radius: 10px * Look.roundness;
+            border-width: 1px;
+            border-color: Look.outline;
+            background: Look.bar;
+
+            VerticalLayout {
+                padding: 4px;
+                spacing: 2px;
+
+                for option[index] in root.options: OptionRow {
+                    height: root.height - 4px;
+                    label: option;
+                    selected: index == root.selected;
+                    clicked => {
+                        root.chosen(index);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Dropdown with its name above it.
+export component NamedDropdown inherits VerticalLayout {
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> selected;
+
+    callback chosen(index: int);
+
+    spacing: 4px;
+
+    Label {
+        text: root.label;
+        accessible-role: none;
+    }
+
+    Dropdown {
+        label: root.label;
+        options: root.options;
+        selected: root.selected;
+        chosen(index) => {
+            root.chosen(index);
+        }
     }
 }
