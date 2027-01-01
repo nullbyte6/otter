@@ -407,9 +407,30 @@ export component NamedDropdown inherits VerticalLayout {
     }
 }
 
+/// The letter that, with Alt, does what the control under it does.
+export component KeyBadge inherits Rectangle {
+    in property <string> text;
+
+    width: max(18px * Look.scale, key.preferred-width + 8px);
+    height: 18px * Look.scale;
+    border-radius: 4px * Look.roundness;
+    background: Look.accent;
+
+    key := Label {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: Look.background;
+        font-size: Look.text-size - 2px;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+}
+
 /// Rounded text button with an outline.
 export component ChoiceButton inherits Rectangle {
     in property <string> label;
+    in property <string> letter;
 
     callback clicked();
 
@@ -438,6 +459,12 @@ export component ChoiceButton inherits Rectangle {
             font-weight: 600;
             horizontal-alignment: center;
         }
+    }
+
+    if root.letter != "": KeyBadge {
+        x: parent.width - self.width + 4px;
+        y: -6px;
+        text: root.letter;
     }
 
     touch := TouchArea {

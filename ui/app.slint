@@ -93,12 +93,9 @@ export component AppWindow inherits Window {
     callback search-stepped(places: int);
     in property <[int]> toolbar-slots: [0, 1, 2, 3];
     in property <int> toolbar-left: 4;
-    property <bool> alt-held;
-    property <bool> peeking;
     property <bool> control-held;
     property <bool> arranging;
 
-    callback block-peeked(open: bool);
     callback toolbar-dragged(item: int, center: length, width: length, widths: [length]);
     callback arranged();
 
@@ -110,27 +107,10 @@ export component AppWindow inherits Window {
         }
     }
 
-    public function release-alt() {
-        root.alt-held = false;
-        if (root.peeking) {
-            root.peeking = false;
-            root.block-peeked(false);
-        }
-    }
-
     Timer {
         interval: 2s;
         running: root.control-held && !root.arranging;
         triggered => { root.arranging = true; }
-    }
-
-    Timer {
-        interval: 400ms;
-        running: root.alt-held && !root.peeking;
-        triggered => {
-            root.peeking = true;
-            root.block-peeked(true);
-        }
     }
 
     in property <bool> loaded;
@@ -489,13 +469,11 @@ export component AppWindow inherits Window {
         width: 0;
         changed has-focus => {
             if (!self.has-focus) {
-                root.release-alt();
                 root.stop-arranging();
             }
         }
         key-pressed(event) => {
             if (event.text == Key.Alt && !event.modifiers.control) {
-                root.alt-held = true;
                 return accept;
             }
             if ((event.text == Key.Control || event.text == Key.ControlR) && !event.modifiers.alt) {
@@ -503,9 +481,6 @@ export component AppWindow inherits Window {
                 return accept;
             }
             root.stop-arranging();
-            if (!root.peeking) {
-                root.alt-held = false;
-            }
             root.key-typed(
                 event.text,
                 event.modifiers.control,
@@ -515,9 +490,6 @@ export component AppWindow inherits Window {
             accept
         }
         key-released(event) => {
-            if (event.text == Key.Alt) {
-                root.release-alt();
-            }
             if (event.text == Key.Control || event.text == Key.ControlR) {
                 root.stop-arranging();
             }

@@ -63,7 +63,7 @@ pub fn block_action(text: &str) -> Option<BlockAction> {
         'r' => Some(BlockAction::Run),
         'c' => Some(BlockAction::CopyCommand),
         'o' => Some(BlockAction::CopyOutput),
-        'f' | ' ' => Some(BlockAction::Fold),
+        ' ' => Some(BlockAction::Fold),
         _ if is(Key::UpArrow) => Some(BlockAction::Previous),
         _ if is(Key::DownArrow) => Some(BlockAction::Next),
         _ if is(Key::Return) => Some(BlockAction::Edit),

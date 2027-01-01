@@ -1,7 +1,7 @@
 //! The panel that looks for a command of the past and shows what it wrote.
 
 import { Look } from "look.slint";
-import { ChoiceButton, Label, Toggle } from "controls.slint";
+import { ChoiceButton, KeyBadge, Label, Toggle } from "controls.slint";
 
 /// A listed command. The detail holds its folder, its age and its duration.
 export struct HistoryEntry {
@@ -17,6 +17,7 @@ export component HistoryPanel inherits Rectangle {
     in property <string> output;
 
     property <bool> failed-only;
+    property <bool> alt-held;
     property <length> row-height: 44px * Look.scale;
 
     callback filtered(query: string, failed-only: bool);
@@ -28,7 +29,27 @@ export component HistoryPanel inherits Rectangle {
     public function take-keyboard() {
         input.text = "";
         root.failed-only = false;
+        root.alt-held = false;
         input.focus();
+    }
+
+    function toggle-failed() {
+        root.failed-only = !root.failed-only;
+        root.filtered(input.text, root.failed-only);
+    }
+
+    /// Does what the button with a letter does. Returns whether there is one.
+    function press-letter(letter: string) -> bool {
+        if (letter == "i" || letter == "I") {
+            root.inserted();
+        } else if (letter == "c" || letter == "C") {
+            root.copied();
+        } else if (letter == "o" || letter == "O") {
+            root.toggle-failed();
+        } else {
+            return false;
+        }
+        return true;
     }
 
     changed selected => {
@@ -74,6 +95,14 @@ export component HistoryPanel inherits Rectangle {
                 single-line: true;
                 edited => { root.filtered(self.text, root.failed-only); }
                 key-pressed(event) => {
+                    if (event.text == Key.Alt && !event.modifiers.control) {
+                        root.alt-held = true;
+                        return accept;
+                    }
+                    if (event.modifiers.alt && !event.modifiers.control
+                            && root.press-letter(event.text)) {
+                        return accept;
+                    }
                     if (event.text == Key.Escape) {
                         root.closed();
                         return accept;
@@ -92,15 +121,29 @@ export component HistoryPanel inherits Rectangle {
                     }
                     return reject;
                 }
+                key-released(event) => {
+                    if (event.text == Key.Alt) {
+                        root.alt-held = false;
+                    }
+                    return reject;
+                }
             }
         }
 
-        Toggle {
-            label: @tr("Only failed");
-            checked: root.failed-only;
-            toggled => {
-                root.failed-only = !root.failed-only;
-                root.filtered(input.text, root.failed-only);
+        Rectangle {
+            height: 24px * Look.scale;
+
+            failed := Toggle {
+                width: parent.width;
+                label: @tr("Only failed");
+                checked: root.failed-only;
+                toggled => { root.toggle-failed(); }
+            }
+
+            if root.alt-held: KeyBadge {
+                x: parent.width / 2;
+                y: (parent.height - self.height) / 2;
+                text: "O";
             }
         }
 
@@ -166,16 +209,19 @@ export component HistoryPanel inherits Rectangle {
 
             ChoiceButton {
                 label: @tr("Copy output");
+                letter: root.alt-held ? "C" : "";
                 clicked => { root.copied(); }
             }
 
             ChoiceButton {
                 label: @tr("Insert command");
+                letter: root.alt-held ? "I" : "";
                 clicked => { root.inserted(); }
             }
 
             ChoiceButton {
                 label: @tr("Close");
+                letter: root.alt-held ? "Esc" : "";
                 clicked => { root.closed(); }
             }
         }

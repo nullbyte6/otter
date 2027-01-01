@@ -65,7 +65,6 @@ pub struct Terminal {
     selecting: bool,
     size: (usize, usize),
     line_numbers: Vec<usize>,
-    peeking: bool,
 }
 
 impl Terminal {
@@ -111,7 +110,6 @@ impl Terminal {
             selecting: false,
             size: INITIAL_SIZE,
             line_numbers: Vec::new(),
-            peeking: false,
         };
         terminal.apply_font();
         terminal.open_tab()?;
@@ -438,26 +436,12 @@ impl Terminal {
         show_blocks(window, &snapshot, self.renderer.cell());
     }
 
-    /// Selects the newest command while Alt is held, unless one already is, and ends that
-    /// selection when it is released.
-    pub fn peek_block(&mut self, open: bool) {
-        let Some(tab) = self.tabs.get(self.active) else {
-            return;
-        };
-        if open && !tab.session.has_selected_block() {
-            tab.session.select_block(false);
-            self.peeking = tab.session.has_selected_block();
-        } else if !open && std::mem::take(&mut self.peeking) {
-            tab.session.clear_block();
-        }
-    }
-
     /// Runs the action of a key on the selected command. Returns whether the key was taken.
     fn press_on_block(&mut self, text: &str, modifiers: Modifiers) -> bool {
         let Some(tab) = self.tabs.get(self.active) else {
             return false;
         };
-        if modifiers.control || !tab.session.has_selected_block() {
+        if modifiers.control || modifiers.alt || !tab.session.has_selected_block() {
             return false;
         }
         let Some(action) = keyboard::block_action(text) else {
