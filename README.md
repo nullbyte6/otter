@@ -44,7 +44,7 @@ Command blocks and the history work in PowerShell 7 and Git Bash.
 
 | Keys | Action |
 | --- | --- |
-| `Ctrl` + `K` | Command palette |
+| `Ctrl` + `K` | Command palette, with every setting and shell |
 | `Ctrl` + `T` | New tab |
 | `Ctrl` + `W` | Close the tab |
 | `Ctrl` + `Tab` / `Ctrl` + `Shift` + `Tab` | Next or previous tab |
@@ -65,8 +65,12 @@ Command blocks and the history work in PowerShell 7 and Git Bash.
 While a full screen program such as an editor is open, `Ctrl` + `K`, `Ctrl` + `T` and
 `Ctrl` + `W` belong to it; add `Shift` to `T` or `W` to open or close a tab.
 
-In the settings, `Up` and `Down` move between them, `Left` and `Right` change the value, `Enter`
-presses, `Delete` forgets a start folder and `Esc` closes.
+In the settings, `Up` and `Down` or `Tab` move between them, `PageUp` and `PageDown` jump between
+sections, `Left` and `Right` change the value, `Enter` presses, `Delete` forgets a start folder and
+`Esc` closes.
+
+In the command palette, `Left` and `Right` change the selected setting, and `Enter` flips a switch
+or edits the custom accent color as a hex code.
 
 ## Your files
 

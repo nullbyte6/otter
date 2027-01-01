@@ -38,16 +38,25 @@ export struct SettingsView {
     hide-secrets: bool,
 }
 
-/// A setting of the panel, outlined while the keyboard is on it.
+/// A setting of the panel, which lights up with an accent bar while the keyboard is on it.
 component Row inherits Rectangle {
     in property <bool> focused;
 
     callback revealed(top: length, height: length);
 
     border-radius: 10px * Look.roundness;
-    border-width: root.focused ? 1px : 0px;
-    border-color: Look.accent;
-    background: root.focused ? Look.text.with-alpha(0.06) : transparent;
+    background: Look.text.with-alpha(root.focused ? 0.07 : 0);
+    animate background { duration: Look.quick; }
+
+    Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: root.focused ? parent.height - 12px : 0px;
+        border-radius: 1.5px;
+        background: Look.accent;
+        animate height { duration: Look.calm; easing: ease-out; }
+    }
 
     changed focused => {
         if (self.focused) {
@@ -57,6 +66,7 @@ component Row inherits Rectangle {
 
     VerticalLayout {
         padding: 4px;
+        padding-left: 10px;
 
         @children
     }
@@ -97,6 +107,20 @@ export component SettingsPanel inherits Rectangle {
             flick.content-y -= top + height - flick.absolute-position.y - flick.height + 8px;
         }
         flick.content-y = min(0px, flick.content-y);
+    }
+
+    /// The first setting of the next section, or of the previous one when going back.
+    pure function section(places: int) -> int {
+        if (places > 0) {
+            return root.current < 6 ? 6 : root.current < 9 ? 9
+                : root.current < 10 + root.profiles.length ? 10 + root.profiles.length
+                : root.current < 12 + root.profiles.length ? 12 + root.profiles.length
+                : 13 + root.profiles.length;
+        }
+        return root.current > 13 + root.profiles.length ? 13 + root.profiles.length
+            : root.current > 12 + root.profiles.length ? 12 + root.profiles.length
+            : root.current > 10 + root.profiles.length ? 10 + root.profiles.length
+            : root.current > 9 ? 9 : root.current > 6 ? 6 : 0;
     }
 
     /// A value moved some places and kept between its limits.
@@ -171,10 +195,19 @@ export component SettingsPanel inherits Rectangle {
         key-pressed(event) => {
             if (event.text == Key.Escape) {
                 root.closed();
-            } else if (event.text == Key.UpArrow) {
-                root.current = max(0, root.current - 1);
-            } else if (event.text == Key.DownArrow) {
-                root.current = min(13 + root.profiles.length, root.current + 1);
+            } else if (event.text == Key.UpArrow || event.text == Key.Backtab) {
+                root.current = mod(root.current + 13 + root.profiles.length,
+                    14 + root.profiles.length);
+            } else if (event.text == Key.DownArrow || event.text == Key.Tab) {
+                root.current = mod(root.current + 1, 14 + root.profiles.length);
+            } else if (event.text == Key.PageUp) {
+                root.current = root.section(-1);
+            } else if (event.text == Key.PageDown) {
+                root.current = root.section(1);
+            } else if (event.text == Key.Home) {
+                root.current = 0;
+            } else if (event.text == Key.End) {
+                root.current = 13 + root.profiles.length;
             } else if (event.text == Key.LeftArrow) {
                 root.change(-1);
             } else if (event.text == Key.RightArrow) {
@@ -192,7 +225,19 @@ export component SettingsPanel inherits Rectangle {
         }
     }
 
+    Label {
+        x: 14px;
+        y: parent.height - self.height;
+        width: parent.width - 28px;
+        height: 28px * Look.scale;
+        text: @tr("↑↓ move · ←→ change · PgUp PgDn section · Esc");
+        color: Look.muted;
+        font-size: Look.text-size - 2px;
+    }
+
     flick := Flickable {
+        y: 0px;
+        height: parent.height - 28px * Look.scale;
         content-height: content.preferred-height;
 
         content := VerticalLayout {

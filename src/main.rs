@@ -71,14 +71,14 @@ fn main() -> Result<(), Failure> {
     connect_drawing(&window, &terminal, &pending);
     start_on_setup(&window, &terminal, &pending)?;
 
-    maximize(&window);
     window.run()?;
     Ok(())
 }
 
-/// Opens the window maximized, once it exists, and centered for when it is restored.
-fn maximize(window: &AppWindow) {
-    let weak: Weak<AppWindow> = window.as_weak();
+/// Maximizes the window on the next turn of the event loop, centering it first for when it
+/// is restored.
+fn maximize(window: &Weak<AppWindow>) {
+    let weak: Weak<AppWindow> = window.clone();
     slint::Timer::single_shot(Duration::ZERO, move || {
         if let Some(window) = weak.upgrade() {
             window.window().with_winit_window(|shown: &WinitWindow| {
@@ -397,6 +397,7 @@ fn start_on_setup(
             match Terminal::new(renderer, weak.clone(), Arc::clone(&pending)) {
                 Ok(opened) => {
                     *terminal.borrow_mut() = Some(opened);
+                    maximize(&weak);
                     request_refresh(&weak, &pending);
                 }
                 Err(error) => {
