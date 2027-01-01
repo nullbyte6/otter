@@ -1,6 +1,7 @@
 //! What Otter does with the keys, the mouse, the tabs and the screens of their shells.
 
 use std::error::Error;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -8,12 +9,15 @@ use arboard::Clipboard;
 use otter_core::{CursorShape, Position, Session, Snapshot};
 use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel, Weak};
 
+use crate::appearance;
+use crate::colors::Scheme;
 use crate::keyboard::{self, Command, Modifiers};
 use crate::layout::CellSize;
 use crate::renderer::Renderer;
 use crate::selection::Selection;
-use crate::tabs::Tab;
-use crate::{AppWindow, TabInfo};
+use crate::settings::{Fonts, Settings};
+use crate::tabs::{self, Tab};
+use crate::{AppWindow, Setting, TabInfo};
 
 /// Lines that one step of the mouse wheel moves.
 const WHEEL_LINES: isize = 3;
@@ -31,7 +35,10 @@ pub struct Terminal {
     tabs: Vec<Tab>,
     active: usize,
     next_id: i32,
-    shown_tabs: Vec<TabInfo>,
+    bar: Rc<VecModel<TabInfo>>,
+    settings: Settings,
+    fonts: Fonts,
+    pending_scroll: isize,
     selecting: bool,
     size: (usize, usize),
     first_line: usize,
@@ -46,6 +53,13 @@ impl Terminal {
         window: Weak<AppWindow>,
         pending: Arc<AtomicBool>,
     ) -> Result<Self, Box<dyn Error>> {
+        let fonts: Fonts = renderer.installed_fonts();
+        let settings: Settings = Settings::load(&fonts);
+        let bar: Rc<VecModel<TabInfo>> = Rc::new(VecModel::default());
+        if let Some(opened) = window.upgrade() {
+            opened.set_tabs(ModelRc::from(Rc::clone(&bar)));
+            appearance::show(&opened, &settings);
+        }
         let mut terminal: Self = Self {
             renderer,
             window,
@@ -53,11 +67,15 @@ impl Terminal {
             tabs: Vec::new(),
             active: 0,
             next_id: 0,
-            shown_tabs: Vec::new(),
+            bar,
+            settings,
+            fonts,
+            pending_scroll: 0,
             selecting: false,
             size: INITIAL_SIZE,
             first_line: 0,
         };
+        terminal.apply_font();
         terminal.open_tab()?;
         Ok(terminal)
     }
@@ -140,13 +158,34 @@ impl Terminal {
         self.selecting = false;
     }
 
-    /// Follows the mouse wheel, upwards when `delta` is positive.
+    /// Follows the mouse wheel, upwards when `delta` is positive. With animations the
+    /// lines move one by one, on the following steps.
     pub fn wheel(&mut self, delta: f32) {
-        if delta != 0.0
-            && let Some(tab) = self.tabs.get(self.active)
-        {
-            tab.session.scroll(WHEEL_LINES * delta.signum() as isize);
+        if delta == 0.0 {
+            return;
         }
+        self.pending_scroll += WHEEL_LINES * delta.signum() as isize;
+        if !self.settings.animations {
+            let lines: isize = std::mem::take(&mut self.pending_scroll);
+            self.scroll(lines);
+        }
+    }
+
+    /// Moves part of the lines that the wheel still has to move.
+    pub fn scroll_step(&mut self) {
+        let lines: isize = self.pending_scroll.signum() * (self.pending_scroll.abs() + 3) / 4;
+        self.pending_scroll -= lines;
+        self.scroll(lines);
+    }
+
+    /// Applies a change of the settings panel and saves it.
+    pub fn change_setting(&mut self, window: &AppWindow, setting: Setting, value: i32) {
+        self.settings.change(setting, value, &self.fonts);
+        if let Err(error) = self.settings.save() {
+            eprintln!("Otter could not save the settings: {error}");
+        }
+        appearance::show(window, &self.settings);
+        self.apply_font();
     }
 
     /// Fits the grid to the window and shows the tabs and the screen of the active one.
@@ -160,18 +199,25 @@ impl Terminal {
             return;
         }
         self.fit_grid(window.get_view_width(), window.get_view_height());
-        self.show_tabs(window);
+        tabs::update_bar(&self.bar, &self.tabs, self.active);
+        window.set_scrolling(self.pending_scroll != 0);
 
         let Some(tab) = self.tabs.get(self.active) else {
             return;
         };
+        window.set_active_tab(tab.id);
         let snapshot: Snapshot = tab.session.snapshot();
+        let scheme: Scheme = Scheme::new(self.settings.theme, appearance::accent(window));
         self.first_line = snapshot.first_line;
         let marked: Option<(Position, Position)> = self.marked();
-        match self
-            .renderer
-            .draw(&snapshot, marked, pixels.width, pixels.height, scale)
-        {
+        match self.renderer.draw(
+            &snapshot,
+            marked,
+            &scheme,
+            pixels.width,
+            pixels.height,
+            scale,
+        ) {
             Ok(picture) => window.set_picture(picture),
             Err(error) => eprintln!("Otter could not draw: {error}"),
         }
@@ -214,21 +260,16 @@ impl Terminal {
         self.tabs.iter().position(|tab: &Tab| tab.id == id)
     }
 
-    /// Gives the tab bar its titles, only when they change so that clicks are not lost.
-    fn show_tabs(&mut self, window: &AppWindow) {
-        let tabs: Vec<TabInfo> = self
-            .tabs
-            .iter()
-            .enumerate()
-            .map(|(index, tab): (usize, &Tab)| TabInfo {
-                id: tab.id,
-                title: tab.title().into(),
-                active: index == self.active,
-            })
-            .collect();
-        if tabs != self.shown_tabs {
-            self.shown_tabs.clone_from(&tabs);
-            window.set_tabs(ModelRc::new(VecModel::from(tabs)));
+    /// Gives the renderer the font of the settings.
+    fn apply_font(&mut self) {
+        let size: f32 = self.settings.terminal_size as f32;
+        self.renderer.set_font(&self.settings.terminal_font, size);
+    }
+
+    /// Moves the view of the active tab some lines towards the past.
+    fn scroll(&self, lines: isize) {
+        if let Some(tab) = self.tabs.get(self.active) {
+            tab.session.scroll(lines);
         }
     }
 
@@ -281,9 +322,7 @@ impl Terminal {
     /// Moves the view a page towards the past, or towards the present when negative.
     fn scroll_page(&self, direction: isize) {
         let page: isize = self.size.1.saturating_sub(1).max(1) as isize;
-        if let Some(tab) = self.tabs.get(self.active) {
-            tab.session.scroll(direction * page);
-        }
+        self.scroll(direction * page);
     }
 
     /// The cell under a point of the terminal.

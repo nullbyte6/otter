@@ -1,0 +1,112 @@
+//! Small controls of the tab bar and of the settings.
+
+import { Look } from "look.slint";
+
+/// A flat button that shows what it is given.
+export component FlatButton inherits Rectangle {
+    callback clicked();
+
+    min-width: 26px * Look.scale;
+    min-height: 24px * Look.scale;
+    border-radius: 6px * Look.roundness;
+    background: touch.has-hover ? Look.hover : Look.hover.with-alpha(0);
+    animate background { duration: Look.quick; }
+
+    @children
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A line of text in the typeface of the interface.
+export component Label inherits Text {
+    color: Look.text;
+    font-size: Look.text-size;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+/// A name with a value that two buttons change.
+export component Stepper inherits VerticalLayout {
+    in property <string> name;
+    in property <string> value;
+
+    callback stepped(direction: int);
+
+    spacing: 4px;
+
+    Label {
+        text: root.name;
+        color: Look.muted;
+    }
+
+    HorizontalLayout {
+        spacing: 4px;
+
+        FlatButton {
+            width: self.min-width;
+            clicked => { root.stepped(-1); }
+            Label {
+                text: "‹";
+                horizontal-alignment: center;
+            }
+        }
+
+        Label {
+            text: root.value;
+            horizontal-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        FlatButton {
+            width: self.min-width;
+            clicked => { root.stepped(1); }
+            Label {
+                text: "›";
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+/// A name with a switch.
+export component Toggle inherits Rectangle {
+    in property <string> name;
+    in property <bool> on;
+
+    callback toggled();
+
+    height: 26px * Look.scale;
+
+    Label {
+        x: 0;
+        width: parent.width - track.width - 8px;
+        height: 100%;
+        text: root.name;
+    }
+
+    track := Rectangle {
+        x: parent.width - self.width;
+        y: (parent.height - self.height) / 2;
+        width: 34px;
+        height: 18px;
+        border-radius: self.height / 2 * min(1, Look.roundness);
+        background: root.on ? Look.accent : Look.hover;
+        animate background { duration: Look.quick; }
+
+        Rectangle {
+            x: root.on ? parent.width - self.width - 3px : 3px;
+            y: 3px;
+            width: 12px;
+            height: 12px;
+            border-radius: self.height / 2 * min(1, Look.roundness);
+            background: white;
+            animate x { duration: Look.quick; easing: ease-out; }
+        }
+    }
+
+    TouchArea {
+        clicked => { root.toggled(); }
+    }
+}

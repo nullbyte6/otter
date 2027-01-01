@@ -1,4 +1,11 @@
-//! Window of Otter: the tab bar, the picture of the terminal, its cursor and the input.
+//! Window of Otter: the tab bar, the picture of the terminal, its cursor, the settings
+//! and the input.
+
+import { Look } from "look.slint";
+import { FlatButton, Label } from "controls.slint";
+import { Setting, SettingsPanel, SettingsView } from "settings.slint";
+
+export { Look, Setting, SettingsView }
 
 /// What the tab bar shows of a tab.
 export struct TabInfo {
@@ -7,23 +14,56 @@ export struct TabInfo {
     active: bool,
 }
 
-/// A flat button of the tab bar with one character.
-component BarButton inherits Rectangle {
-    in property <string> symbol;
+/// A tab of the bar, which grows when it opens.
+component TabButton inherits Rectangle {
+    in property <TabInfo> tab;
 
-    callback clicked();
+    callback selected();
+    callback closed();
 
-    width: 28px;
-    background: touch.has-hover ? #3a3a3a : transparent;
+    property <float> grown: 0;
 
-    Text {
-        text: root.symbol;
-        color: #cccccc;
-        font-size: 15px;
+    width: 180px * Look.scale * root.grown;
+    clip: true;
+    border-top-left-radius: 8px * Look.roundness;
+    border-top-right-radius: 8px * Look.roundness;
+    background: root.tab.active ? Look.background : select.has-hover ? Look.hover : Look.hover.with-alpha(0);
+    animate background { duration: Look.quick; }
+    animate grown { duration: Look.calm; easing: ease-out; }
+
+    init => { self.grown = 1; }
+
+    select := TouchArea {
+        clicked => { root.selected(); }
     }
 
-    touch := TouchArea {
-        clicked => { root.clicked(); }
+    Label {
+        x: 12px;
+        width: max(0px, parent.width - close.width - 20px);
+        height: 100%;
+        text: root.tab.title;
+        color: root.tab.active ? Look.text : Look.muted;
+        animate color { duration: Look.quick; }
+    }
+
+    close := FlatButton {
+        x: parent.width - self.width - 5px;
+        y: (parent.height - self.height) / 2;
+        width: self.min-width;
+        height: self.min-height;
+        clicked => { root.closed(); }
+        Label {
+            text: "×";
+            horizontal-alignment: center;
+        }
+    }
+
+    Rectangle {
+        y: parent.height - 2px;
+        width: root.tab.active ? parent.width - 16px : 0px;
+        height: 2px;
+        background: Look.accent;
+        animate width { duration: Look.calm; easing: ease-out; }
     }
 }
 
@@ -33,16 +73,23 @@ export component AppWindow inherits Window {
     icon: @image-url("../assets/icon.svg");
     preferred-width: 960px;
     preferred-height: 634px;
-    background: #0c0c0c;
+    background: Look.background;
+    default-font-family: Look.font;
     forward-focus: keyboard;
 
     in property <[TabInfo]> tabs;
+    in property <int> active-tab;
     in property <image> picture;
     in property <length> cursor-x;
     in property <length> cursor-y;
     in property <length> cursor-width;
     in property <length> cursor-height;
     in property <bool> cursor-shown;
+    in property <bool> scrolling;
+    in property <SettingsView> settings;
+    in property <[color]> accents;
+
+    in-out property <bool> settings-open;
 
     callback key-typed(text: string, control: bool, alt: bool, shift: bool);
     callback resized();
@@ -50,57 +97,90 @@ export component AppWindow inherits Window {
     callback tab-opened();
     callback tab-selected(id: int);
     callback tab-closed(id: int);
+    callback setting-changed(setting: Setting, value: int);
     callback pressed(x: length, y: length);
     callback dragged(x: length, y: length);
     callback released();
     callback right-clicked();
     callback wheeled(delta: length);
+    callback scroll-step();
 
     out property <length> view-width: view.width;
     out property <length> view-height: view.height;
 
+    property <bool> switching;
+
     changed view-width => { root.resized(); }
     changed view-height => { root.resized(); }
+    changed active-tab => { root.switching = true; }
+
+    Timer {
+        interval: 16ms;
+        running: root.switching;
+        triggered => { root.switching = false; }
+    }
+
+    Timer {
+        interval: 16ms;
+        running: root.scrolling;
+        triggered => { root.scroll-step(); }
+    }
 
     bar := Rectangle {
         y: 0;
-        height: 34px;
-        background: #1f1f1f;
+        height: 34px * max(1, Look.scale);
+        background: Look.bar;
+        animate background { duration: Look.calm; }
 
         HorizontalLayout {
             alignment: start;
-            spacing: 1px;
+            padding-left: 4px;
+            spacing: 2px;
 
-            for tab in root.tabs: Rectangle {
-                width: 180px;
-                background: tab.active ? #0c0c0c : select.has-hover ? #2a2a2a : transparent;
+            for tab in root.tabs: VerticalLayout {
+                padding-top: 3px;
 
-                select := TouchArea {
-                    clicked => { root.tab-selected(tab.id); }
-                }
-
-                Text {
-                    x: 12px;
-                    width: parent.width - 48px;
-                    height: 100%;
-                    text: tab.title;
-                    color: tab.active ? #f2f2f2 : #999999;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                BarButton {
-                    x: parent.width - self.width - 4px;
-                    y: 5px;
-                    height: 24px;
-                    symbol: "×";
-                    clicked => { root.tab-closed(tab.id); }
+                TabButton {
+                    tab: tab;
+                    selected => { root.tab-selected(tab.id); }
+                    closed => { root.tab-closed(tab.id); }
                 }
             }
 
-            BarButton {
-                symbol: "+";
-                clicked => { root.tab-opened(); }
+            VerticalLayout {
+                alignment: center;
+
+                FlatButton {
+                    width: self.min-width;
+                    height: self.min-height;
+                    clicked => { root.tab-opened(); }
+                    Label {
+                        text: "+";
+                        font-size: Look.text-size + 3px;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                FlatButton {
+                    width: self.min-width;
+                    height: self.min-height;
+                    clicked => { root.settings-open = !root.settings-open; }
+                    Path {
+                        width: 15px * Look.scale;
+                        height: self.width;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        commands: "M 19.3 10.2 L 21.9 10.6 L 21.9 13.4 L 19.3 13.8 L 18.4 15.9 L 20.0 18.0 L 18.0 20.0 L 15.9 18.4 L 13.8 19.3 L 13.4 21.9 L 10.6 21.9 L 10.2 19.3 L 8.1 18.4 L 6.0 20.0 L 4.0 18.0 L 5.6 15.9 L 4.7 13.8 L 2.1 13.4 L 2.1 10.6 L 4.7 10.2 L 5.6 8.1 L 4.0 6.0 L 6.0 4.0 L 8.1 5.6 L 10.2 4.7 L 10.6 2.1 L 13.4 2.1 L 13.8 4.7 L 15.9 5.6 L 18.0 4.0 L 20.0 6.0 L 18.4 8.1 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12 Z";
+                        stroke: root.settings-open ? Look.accent : Look.text;
+                        stroke-width: 1.3px;
+                        fill: transparent;
+                        animate stroke { duration: Look.quick; }
+                    }
+                }
             }
         }
     }
@@ -109,25 +189,35 @@ export component AppWindow inherits Window {
         y: bar.height;
         height: root.height - bar.height;
 
-        Image {
-            width: 100%;
-            height: 100%;
-            source: root.picture;
-        }
-
         Rectangle {
-            x: root.cursor-x;
-            y: root.cursor-y;
-            width: root.cursor-width;
-            height: root.cursor-height;
-            visible: root.cursor-shown;
-            background: #cccccc80;
+            opacity: root.switching && Look.animations ? 0.25 : 1;
+            animate opacity { duration: root.switching ? 0ms : Look.calm; }
+
+            Image {
+                x: 0;
+                y: 0;
+                width: 100%;
+                height: 100%;
+                source: root.picture;
+            }
+
+            Rectangle {
+                x: root.cursor-x;
+                y: root.cursor-y;
+                width: root.cursor-width;
+                height: root.cursor-height;
+                opacity: root.cursor-shown ? 0.55 : 0;
+                background: Look.accent;
+                animate x, y { duration: Look.animations ? 70ms : 0ms; easing: ease-out; }
+                animate width, height, opacity { duration: Look.quick; }
+            }
         }
 
         mouse := TouchArea {
             mouse-cursor: text;
             pointer-event(event) => {
                 if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    root.settings-open = false;
                     root.pressed(self.mouse-x, self.mouse-y);
                 } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
                     root.released();
@@ -143,9 +233,21 @@ export component AppWindow inherits Window {
                 accept
             }
         }
+
+        SettingsPanel {
+            x: root.settings-open ? parent.width - self.width - 8px : parent.width;
+            y: 8px;
+            height: parent.height - 16px;
+            visible: self.x < parent.width;
+            values: root.settings;
+            accents: root.accents;
+            animate x { duration: Look.calm; easing: ease-out; }
+            changed(setting, value) => { root.setting-changed(setting, value); }
+        }
     }
 
     keyboard := FocusScope {
+        width: 0;
         key-pressed(event) => {
             root.key-typed(
                 event.text,

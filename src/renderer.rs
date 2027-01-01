@@ -10,23 +10,13 @@ use glyphon::{
 use otter_core::{Position, Snapshot};
 use slint::wgpu_30::wgpu;
 
-use crate::colors;
+use crate::colors::{Rgb, Scheme};
 use crate::layout::{self, CellSize, Glyphs, Piece};
 use crate::quads::{Quad, Quads};
+use crate::settings::{Fonts, INTERFACE_FONTS, TERMINAL_FONTS};
 
-/// Fonts of the terminal, by preference. The first ones have the icons that prompts use.
-const FONTS: [&str; 4] = [
-    "JetBrainsMonoNL NFM",
-    "JetBrainsMonoNL Nerd Font Mono",
-    "CaskaydiaMono NFM",
-    "Cascadia Mono",
-];
-
-/// Size of the font, in logical pixels.
-const FONT_SIZE: f32 = 15.0;
-
-/// Height of a line, in logical pixels.
-const LINE_HEIGHT: f32 = 19.0;
+/// Height of a line for each pixel of font size.
+const LINE_RATIO: f32 = 1.27;
 
 /// Format of the texture, one of those that Slint imports.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -42,7 +32,8 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     font_system: FontSystem,
-    font: &'static str,
+    font: String,
+    font_size: f32,
     swash_cache: SwashCache,
     viewport: Viewport,
     atlas: TextAtlas,
@@ -63,13 +54,15 @@ impl Renderer {
         let text_renderer: TextRenderer =
             TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
         let quads: Quads = Quads::new(&device, FORMAT);
-        let font: &'static str = pick_font(&font_system);
-        let cell: CellSize = measure_cell(&mut font_system, font);
+        let font: String = TERMINAL_FONTS[0].to_string();
+        let font_size: f32 = 15.0;
+        let cell: CellSize = measure_cell(&mut font_system, &font, font_size);
         Self {
             device,
             queue,
             font_system,
             font,
+            font_size,
             swash_cache: SwashCache::new(),
             viewport,
             atlas,
@@ -77,6 +70,24 @@ impl Renderer {
             quads,
             shaped: HashMap::new(),
             cell,
+        }
+    }
+
+    /// The fonts of the terminal and of the interface that are installed.
+    pub fn installed_fonts(&self) -> Fonts {
+        Fonts {
+            terminal: installed(&self.font_system, &TERMINAL_FONTS),
+            interface: installed(&self.font_system, &INTERFACE_FONTS),
+        }
+    }
+
+    /// Changes the font of the terminal and its size, in logical pixels.
+    pub fn set_font(&mut self, font: &str, size: f32) {
+        if font != self.font || size != self.font_size {
+            self.font = font.to_string();
+            self.font_size = size;
+            self.shaped.clear();
+            self.cell = measure_cell(&mut self.font_system, font, size);
         }
     }
 
@@ -91,6 +102,7 @@ impl Renderer {
         &mut self,
         snapshot: &Snapshot,
         marked: Option<(Position, Position)>,
+        scheme: &Scheme,
         width: u32,
         height: u32,
         scale: f32,
@@ -99,15 +111,15 @@ impl Renderer {
             width: self.cell.width * scale,
             height: self.cell.height * scale,
         };
-        let pieces: Vec<Piece> = layout::pieces(&snapshot.lines);
+        let pieces: Vec<Piece> = layout::pieces(&snapshot.lines, scheme);
         self.shape(&pieces);
         self.prepare(&pieces, cell, width, height, scale)?;
-        let mut backgrounds: Vec<Quad> = layout::quads(&snapshot.lines, cell);
+        let mut backgrounds: Vec<Quad> = layout::quads(&snapshot.lines, cell, scheme);
         if let Some(marked) = marked {
-            backgrounds.extend(layout::selection_quads(snapshot, marked, cell));
+            backgrounds.extend(layout::selection_quads(snapshot, marked, cell, scheme));
         }
         let texture: wgpu::Texture = self.create_texture(width, height);
-        self.paint(&texture, &backgrounds)?;
+        self.paint(&texture, &backgrounds, scheme.background)?;
         self.atlas.trim();
         Ok(slint::Image::try_from(texture)?)
     }
@@ -119,7 +131,12 @@ impl Renderer {
         }
         for piece in pieces {
             if !self.shaped.contains_key(&piece.glyphs) {
-                let buffer: Buffer = shape_text(&mut self.font_system, self.font, &piece.glyphs);
+                let buffer: Buffer = shape_text(
+                    &mut self.font_system,
+                    &self.font,
+                    self.font_size,
+                    &piece.glyphs,
+                );
                 self.shaped.insert(piece.glyphs.clone(), buffer);
             }
         }
@@ -174,7 +191,12 @@ impl Renderer {
     }
 
     /// Paints the background, its rectangles and the prepared text.
-    fn paint(&self, texture: &wgpu::Texture, backgrounds: &[Quad]) -> Result<(), Failure> {
+    fn paint(
+        &self,
+        texture: &wgpu::Texture,
+        backgrounds: &[Quad],
+        background: Rgb,
+    ) -> Result<(), Failure> {
         let view: wgpu::TextureView = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let vertices: Option<wgpu::Buffer> = self.quads.upload(
             &self.device,
@@ -194,7 +216,7 @@ impl Renderer {
                         depth_slice: None,
                         resolve_target: None,
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(background()),
+                            load: wgpu::LoadOp::Clear(clear_color(background)),
                             store: wgpu::StoreOp::Store,
                         },
                     })],
@@ -211,9 +233,9 @@ impl Renderer {
     }
 }
 
-/// Color of the window as wgpu takes it.
-fn background() -> wgpu::Color {
-    let [r, g, b]: [f64; 3] = colors::BACKGROUND.map(|channel: u8| f64::from(channel) / 255.0);
+/// A color as wgpu takes it to clear a texture.
+fn clear_color(color: Rgb) -> wgpu::Color {
+    let [r, g, b]: [f64; 3] = color.map(|channel: u8| f64::from(channel) / 255.0);
     wgpu::Color { r, g, b, a: 1.0 }
 }
 
@@ -238,23 +260,28 @@ fn text_area<'a>(buffer: &'a Buffer, piece: &Piece, cell: CellSize, scale: f32) 
     }
 }
 
-/// The first of the preferred fonts that is installed, or else the last one.
-fn pick_font(font_system: &FontSystem) -> &'static str {
-    let installed = |name: &str| {
+/// The fonts of a list that are installed, or the last one when none is.
+fn installed(font_system: &FontSystem, candidates: &[&'static str]) -> Vec<&'static str> {
+    let is_installed = |name: &str| {
         font_system.db().faces().any(|face: &FaceInfo| {
             face.families
                 .iter()
                 .any(|(family, _): &(String, Language)| family == name)
         })
     };
-    FONTS
-        .into_iter()
-        .find(|name: &&str| installed(name))
-        .unwrap_or(FONTS[FONTS.len() - 1])
+    let mut found: Vec<&'static str> = candidates
+        .iter()
+        .copied()
+        .filter(|name: &&str| is_installed(name))
+        .collect();
+    if found.is_empty() {
+        found.extend(candidates.last());
+    }
+    found
 }
 
-/// Shapes a text with the font of the terminal.
-fn shape_text(font_system: &mut FontSystem, font: &str, glyphs: &Glyphs) -> Buffer {
+/// Shapes a text with a font of the terminal.
+fn shape_text(font_system: &mut FontSystem, font: &str, size: f32, glyphs: &Glyphs) -> Buffer {
     let mut attributes: Attrs<'_> = Attrs::new().family(Family::Name(font));
     if glyphs.bold {
         attributes = attributes.weight(Weight::BOLD);
@@ -262,27 +289,31 @@ fn shape_text(font_system: &mut FontSystem, font: &str, glyphs: &Glyphs) -> Buff
     if glyphs.italic {
         attributes = attributes.style(Style::Italic);
     }
-    let mut buffer: Buffer = Buffer::new(font_system, Metrics::new(FONT_SIZE, LINE_HEIGHT));
+    let metrics: Metrics = Metrics::new(size, line_height(size));
+    let mut buffer: Buffer = Buffer::new(font_system, metrics);
     buffer.set_text(&glyphs.text, &attributes, Shaping::Advanced, None);
     buffer.shape_until_scroll(font_system, false);
     buffer
 }
 
-/// Measures the advance of the font.
-fn measure_cell(font_system: &mut FontSystem, font: &str) -> CellSize {
+/// Height of a line for a font size, in whole pixels.
+fn line_height(size: f32) -> f32 {
+    (size * LINE_RATIO).round()
+}
+
+/// Measures the advance of a font.
+fn measure_cell(font_system: &mut FontSystem, font: &str, size: f32) -> CellSize {
     let sample: Glyphs = Glyphs {
         text: "MMMMMMMMMM".to_string(),
         bold: false,
         italic: false,
     };
-    let width: f32 = shape_text(font_system, font, &sample)
+    let width: f32 = shape_text(font_system, font, size, &sample)
         .layout_runs()
         .next()
-        .map_or(FONT_SIZE * 0.6, |run: glyphon::LayoutRun<'_>| {
-            run.line_w / 10.0
-        });
+        .map_or(size * 0.6, |run: glyphon::LayoutRun<'_>| run.line_w / 10.0);
     CellSize {
         width,
-        height: LINE_HEIGHT,
+        height: line_height(size),
     }
 }

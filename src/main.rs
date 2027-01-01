@@ -3,12 +3,14 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod appearance;
 mod colors;
 mod keyboard;
 mod layout;
 mod quads;
 mod renderer;
 mod selection;
+mod settings;
 mod tabs;
 
 use std::cell::RefCell;
@@ -42,6 +44,7 @@ fn main() -> Result<(), Failure> {
     connect_keyboard(&window, &terminal);
     connect_mouse(&window, &terminal);
     connect_tabs(&window, &terminal);
+    connect_settings(&window, &terminal);
     connect_drawing(&window, &terminal, &pending);
     start_on_setup(&window, &terminal, &pending)?;
 
@@ -133,6 +136,23 @@ fn connect_tabs(window: &AppWindow, terminal: &Shared) {
             terminal.close_tab(id);
         });
     });
+}
+
+/// Applies what the settings panel changes and moves the smooth scroll.
+fn connect_settings(window: &AppWindow, terminal: &Shared) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_setting_changed(move |setting: Setting, value: i32| {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.change_setting(&window, setting, value);
+        });
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_scroll_step(move || act(&weak, &shared, Terminal::scroll_step));
 }
 
 /// Redraws when the shell draws or the window changes size.
