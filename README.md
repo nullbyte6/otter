@@ -106,6 +106,10 @@ cargo build --release
 The executable is `target\release\otter.exe`. The terminal itself, without any interface, is the
 library in `crates/otter-core`.
 
+The executable carries `conpty.dll` and `OpenConsole.exe` of
+[Windows Terminal](https://github.com/microsoft/terminal), under the
+[MIT license](crates/otter-core/conpty/LICENSE).
+
 ## More
 
 [Changelog](CHANGELOG.md) · [GPL v3 license](LICENSE)

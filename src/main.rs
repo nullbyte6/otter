@@ -55,6 +55,7 @@ fn main() -> Result<(), Failure> {
     slint::BackendSelector::new()
         .require_wgpu_30(WGPUConfiguration::default())
         .select()?;
+    load_console_host();
     let window: AppWindow = AppWindow::new()?;
     let terminal: Shared = Rc::new(RefCell::new(None));
     let pending: Arc<AtomicBool> = Arc::new(AtomicBool::new(false));
@@ -77,6 +78,17 @@ fn main() -> Result<(), Failure> {
 
     window.run()?;
     Ok(())
+}
+
+/// Loads the pseudoconsole that Otter carries, from its folder of the user.
+fn load_console_host() {
+    let Some(folder) = dirs::home_dir().map(|home: PathBuf| home.join(".otter").join("conpty"))
+    else {
+        return;
+    };
+    if let Err(error) = otter_core::use_carried_console(&folder) {
+        eprintln!("Otter uses the console of Windows, as its own did not load: {error}");
+    }
 }
 
 /// Maximizes the window on the next turn of the event loop, centering it first for when it

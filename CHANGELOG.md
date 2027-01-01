@@ -2,6 +2,7 @@
 
 ## v27.01 - 2027-01-01
 
+- Add the ConPTY of Microsoft inside the executable, several times faster with long output.
 - Update the handling of output, which is now much faster and keeps the history in less
   memory.
 - Fix the panels losing the keyboard when a key was released while they slid into view.
