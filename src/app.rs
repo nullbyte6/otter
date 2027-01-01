@@ -1,50 +1,107 @@
-//! What Otter does with the keys, the mouse and the screen of its shell.
+//! What Otter does with the keys, the mouse, the tabs and the screens of their shells.
 
 use std::error::Error;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use arboard::Clipboard;
 use otter_core::{CursorShape, Position, Session, Snapshot};
-use slint::{ComponentHandle, PhysicalSize};
+use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel, Weak};
 
-use crate::AppWindow;
 use crate::keyboard::{self, Command, Modifiers};
 use crate::layout::CellSize;
 use crate::renderer::Renderer;
 use crate::selection::Selection;
+use crate::tabs::Tab;
+use crate::{AppWindow, TabInfo};
 
 /// Lines that one step of the mouse wheel moves.
 const WHEEL_LINES: isize = 3;
 
+/// Columns and rows of the grid until the window is measured.
+const INITIAL_SIZE: (usize, usize) = (80, 24);
+
 /// What exists once the graphics device is ready.
+///
+/// There is always at least one tab until the window closes.
 pub struct Terminal {
     renderer: Renderer,
-    session: Session,
-    selection: Option<Selection>,
+    window: Weak<AppWindow>,
+    pending: Arc<AtomicBool>,
+    tabs: Vec<Tab>,
+    active: usize,
+    next_id: i32,
+    shown_tabs: Vec<TabInfo>,
     selecting: bool,
     size: (usize, usize),
     first_line: usize,
 }
 
 impl Terminal {
-    /// A terminal that shows a running shell.
-    pub fn new(renderer: Renderer, session: Session, size: (usize, usize)) -> Self {
-        Self {
+    /// A terminal with one tab.
+    ///
+    /// `pending` is set while a redraw that a shell asked for has not run yet.
+    pub fn new(
+        renderer: Renderer,
+        window: Weak<AppWindow>,
+        pending: Arc<AtomicBool>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let mut terminal: Self = Self {
             renderer,
+            window,
+            pending,
+            tabs: Vec::new(),
+            active: 0,
+            next_id: 0,
+            shown_tabs: Vec::new(),
+            selecting: false,
+            size: INITIAL_SIZE,
+            first_line: 0,
+        };
+        terminal.open_tab()?;
+        Ok(terminal)
+    }
+
+    /// Starts a shell in a new tab and shows it.
+    pub fn open_tab(&mut self) -> Result<(), Box<dyn Error>> {
+        let id: i32 = self.next_id;
+        let session: Session = start_session(id, self.size, &self.window, &self.pending)?;
+        self.next_id += 1;
+        self.tabs.push(Tab {
+            id,
             session,
             selection: None,
-            selecting: false,
-            size,
-            first_line: 0,
+        });
+        self.active = self.tabs.len() - 1;
+        Ok(())
+    }
+
+    /// Closes a tab, ending its shell. The window closes with the last one.
+    pub fn close_tab(&mut self, id: i32) {
+        let Some(index) = self.index_of(id) else {
+            return;
+        };
+        self.tabs.remove(index);
+        if self.active > index || self.active >= self.tabs.len() {
+            self.active = self.active.saturating_sub(1);
+        }
+        if self.tabs.is_empty() {
+            let _ = slint::quit_event_loop();
+        }
+    }
+
+    /// Shows a tab.
+    pub fn select_tab(&mut self, id: i32) {
+        if let Some(index) = self.index_of(id) {
+            self.active = index;
+            self.selecting = false;
         }
     }
 
     /// Runs the command of a key press, or sends the key to the shell.
     pub fn press(&mut self, text: &str, modifiers: Modifiers) {
         match keyboard::command(text, modifiers, self.marked().is_some()) {
-            Some(Command::Copy) => self.copy(),
-            Some(Command::Paste) => self.paste(),
-            Some(Command::PageUp) => self.session.scroll(self.page()),
-            Some(Command::PageDown) => self.session.scroll(-self.page()),
+            Some(command) => self.run(command),
             None => self.type_key(text, modifiers),
         }
     }
@@ -60,15 +117,19 @@ impl Terminal {
 
     /// Starts marking at a point of the terminal, in logical pixels.
     pub fn start_selection(&mut self, x: f32, y: f32) {
-        self.selection = Some(Selection::new(self.position_at(x, y)));
-        self.selecting = true;
+        let anchor: Position = self.position_at(x, y);
+        if let Some(tab) = self.tabs.get_mut(self.active) {
+            tab.selection = Some(Selection::new(anchor));
+            self.selecting = true;
+        }
     }
 
     /// Marks up to a point, while the button is down.
     pub fn extend_selection(&mut self, x: f32, y: f32) {
         let head: Position = self.position_at(x, y);
         if self.selecting
-            && let Some(selection) = &mut self.selection
+            && let Some(tab) = self.tabs.get_mut(self.active)
+            && let Some(selection) = &mut tab.selection
         {
             selection.extend(head);
         }
@@ -81,12 +142,14 @@ impl Terminal {
 
     /// Follows the mouse wheel, upwards when `delta` is positive.
     pub fn wheel(&mut self, delta: f32) {
-        if delta != 0.0 {
-            self.session.scroll(WHEEL_LINES * delta.signum() as isize);
+        if delta != 0.0
+            && let Some(tab) = self.tabs.get(self.active)
+        {
+            tab.session.scroll(WHEEL_LINES * delta.signum() as isize);
         }
     }
 
-    /// Fits the grid to the window and shows the screen of the shell.
+    /// Fits the grid to the window and shows the tabs and the screen of the active one.
     pub fn draw(&mut self, window: &AppWindow) {
         let scale: f32 = window.window().scale_factor();
         let pixels: PhysicalSize = PhysicalSize::new(
@@ -97,8 +160,12 @@ impl Terminal {
             return;
         }
         self.fit_grid(window.get_view_width(), window.get_view_height());
+        self.show_tabs(window);
 
-        let snapshot: Snapshot = self.session.snapshot();
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        let snapshot: Snapshot = tab.session.snapshot();
         self.first_line = snapshot.first_line;
         let marked: Option<(Position, Position)> = self.marked();
         match self
@@ -111,45 +178,112 @@ impl Terminal {
         show_cursor(window, &snapshot, self.renderer.cell());
     }
 
+    /// Runs a shortcut of the terminal.
+    fn run(&mut self, command: Command) {
+        match command {
+            Command::Copy => self.copy(),
+            Command::Paste => self.paste(),
+            Command::PageUp => self.scroll_page(1),
+            Command::PageDown => self.scroll_page(-1),
+            Command::NewTab => {
+                if let Err(error) = self.open_tab() {
+                    eprintln!("Otter could not open a tab: {error}");
+                }
+            }
+            Command::CloseTab => {
+                if let Some(tab) = self.tabs.get(self.active) {
+                    self.close_tab(tab.id);
+                }
+            }
+            Command::NextTab => self.step_tab(1),
+            Command::PreviousTab => self.step_tab(-1),
+        }
+    }
+
+    /// Shows the tab some places away, going around the ends.
+    fn step_tab(&mut self, places: isize) {
+        let count: isize = self.tabs.len() as isize;
+        if count > 0 {
+            self.active = (self.active as isize + places).rem_euclid(count) as usize;
+            self.selecting = false;
+        }
+    }
+
+    /// Place of a tab, if it is still open.
+    fn index_of(&self, id: i32) -> Option<usize> {
+        self.tabs.iter().position(|tab: &Tab| tab.id == id)
+    }
+
+    /// Gives the tab bar its titles, only when they change so that clicks are not lost.
+    fn show_tabs(&mut self, window: &AppWindow) {
+        let tabs: Vec<TabInfo> = self
+            .tabs
+            .iter()
+            .enumerate()
+            .map(|(index, tab): (usize, &Tab)| TabInfo {
+                id: tab.id,
+                title: tab.title().into(),
+                active: index == self.active,
+            })
+            .collect();
+        if tabs != self.shown_tabs {
+            self.shown_tabs.clone_from(&tabs);
+            window.set_tabs(ModelRc::new(VecModel::from(tabs)));
+        }
+    }
+
     /// Sends a key to the shell, which ends the selection.
     fn type_key(&mut self, text: &str, modifiers: Modifiers) {
-        let application_cursor: bool = self.session.application_cursor_keys();
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let application_cursor: bool = tab.session.application_cursor_keys();
         let bytes: Vec<u8> = keyboard::encode(text, modifiers, application_cursor);
         if !bytes.is_empty() {
-            self.selection = None;
-            self.session.send(&bytes);
+            tab.selection = None;
+            tab.session.send(&bytes);
         }
     }
 
     /// The marked cells, if the mouse marked any.
     fn marked(&self) -> Option<(Position, Position)> {
-        self.selection
+        self.tabs
+            .get(self.active)?
+            .selection
             .filter(|selection: &Selection| !selection.is_empty())
             .map(|selection: Selection| selection.range())
     }
 
     /// Puts the marked text in the clipboard and ends the selection.
     fn copy(&mut self) {
-        if let Some((start, end)) = self.marked() {
-            let text: String = self.session.text_between(start, end);
+        if let Some((start, end)) = self.marked()
+            && let Some(tab) = self.tabs.get_mut(self.active)
+        {
+            let text: String = tab.session.text_between(start, end);
             if let Err(error) = write_clipboard(text) {
                 eprintln!("Otter could not copy: {error}");
             }
-            self.selection = None;
+            tab.selection = None;
         }
     }
 
     /// Sends the text of the clipboard to the shell.
     fn paste(&mut self) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
         match Clipboard::new().and_then(|mut clipboard: Clipboard| clipboard.get_text()) {
-            Ok(text) => self.session.paste(&text),
+            Ok(text) => tab.session.paste(&text),
             Err(error) => eprintln!("Otter could not paste: {error}"),
         }
     }
 
-    /// Lines of a page of the history.
-    fn page(&self) -> isize {
-        self.size.1.saturating_sub(1).max(1) as isize
+    /// Moves the view a page towards the past, or towards the present when negative.
+    fn scroll_page(&self, direction: isize) {
+        let page: isize = self.size.1.saturating_sub(1).max(1) as isize;
+        if let Some(tab) = self.tabs.get(self.active) {
+            tab.session.scroll(direction * page);
+        }
     }
 
     /// The cell under a point of the terminal.
@@ -163,7 +297,7 @@ impl Terminal {
         }
     }
 
-    /// Resizes the shell when the number of cells that fit changes.
+    /// Resizes the shells when the number of cells that fit changes.
     fn fit_grid(&mut self, width: f32, height: f32) {
         let cell: CellSize = self.renderer.cell();
         let columns: usize = (width / cell.width).max(1.0) as usize;
@@ -171,10 +305,42 @@ impl Terminal {
         if (columns, rows) == self.size {
             return;
         }
-        match self.session.resize(columns, rows) {
-            Ok(()) => self.size = (columns, rows),
-            Err(error) => eprintln!("Otter could not resize the shell: {error}"),
+        self.size = (columns, rows);
+        for tab in &self.tabs {
+            if let Err(error) = tab.session.resize(columns, rows) {
+                eprintln!("Otter could not resize a shell: {error}");
+            }
         }
+    }
+}
+
+/// Starts the shell of a tab, which asks the window to redraw and closes the tab on exit.
+fn start_session(
+    id: i32,
+    (columns, rows): (usize, usize),
+    window: &Weak<AppWindow>,
+    pending: &Arc<AtomicBool>,
+) -> Result<Session, Box<dyn Error>> {
+    let changed: Weak<AppWindow> = window.clone();
+    let exited: Weak<AppWindow> = window.clone();
+    let pending: Arc<AtomicBool> = Arc::clone(pending);
+    let session: Session = Session::start(
+        columns,
+        rows,
+        move || request_refresh(&changed, &pending),
+        move || {
+            let _ =
+                exited.upgrade_in_event_loop(move |window: AppWindow| window.invoke_tab_closed(id));
+        },
+    )
+    .map_err(|error: Box<dyn Error + Send + Sync>| error.to_string())?;
+    Ok(session)
+}
+
+/// Asks for one redraw on the interface thread, unless one is already waiting.
+pub fn request_refresh(window: &Weak<AppWindow>, pending: &AtomicBool) {
+    if !pending.swap(true, Ordering::SeqCst) {
+        let _ = window.upgrade_in_event_loop(|window: AppWindow| window.invoke_refresh());
     }
 }
 

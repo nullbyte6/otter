@@ -2,6 +2,8 @@
 
 ## v27.01 - 2027-01-01
 
+- Add tabs, each with its own shell.
+- Fix the icons of the prompt by using a Nerd Font when one is installed.
 - Add the history, scrolled with the wheel, and selecting, copying and pasting text.
 - Update the shell to PowerShell 7 (`pwsh`).
 - Add the function keys, the modified arrows and the other keys that full screen programs use.

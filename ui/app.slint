@@ -1,13 +1,41 @@
-//! Window of Otter: the picture of the terminal, its cursor and the keyboard.
+//! Window of Otter: the tab bar, the picture of the terminal, its cursor and the input.
+
+/// What the tab bar shows of a tab.
+export struct TabInfo {
+    id: int,
+    title: string,
+    active: bool,
+}
+
+/// A flat button of the tab bar with one character.
+component BarButton inherits Rectangle {
+    in property <string> symbol;
+
+    callback clicked();
+
+    width: 28px;
+    background: touch.has-hover ? #3a3a3a : transparent;
+
+    Text {
+        text: root.symbol;
+        color: #cccccc;
+        font-size: 15px;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
 
 /// Main window.
 export component AppWindow inherits Window {
     title: "Otter";
     preferred-width: 960px;
-    preferred-height: 600px;
+    preferred-height: 634px;
     background: #0c0c0c;
     forward-focus: keyboard;
 
+    in property <[TabInfo]> tabs;
     in property <image> picture;
     in property <length> cursor-x;
     in property <length> cursor-y;
@@ -18,6 +46,9 @@ export component AppWindow inherits Window {
     callback key-typed(text: string, control: bool, alt: bool, shift: bool);
     callback resized();
     callback refresh();
+    callback tab-opened();
+    callback tab-selected(id: int);
+    callback tab-closed(id: int);
     callback pressed(x: length, y: length);
     callback dragged(x: length, y: length);
     callback released();
@@ -30,7 +61,53 @@ export component AppWindow inherits Window {
     changed view-width => { root.resized(); }
     changed view-height => { root.resized(); }
 
+    bar := Rectangle {
+        y: 0;
+        height: 34px;
+        background: #1f1f1f;
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: 1px;
+
+            for tab in root.tabs: Rectangle {
+                width: 180px;
+                background: tab.active ? #0c0c0c : select.has-hover ? #2a2a2a : transparent;
+
+                select := TouchArea {
+                    clicked => { root.tab-selected(tab.id); }
+                }
+
+                Text {
+                    x: 12px;
+                    width: parent.width - 48px;
+                    height: 100%;
+                    text: tab.title;
+                    color: tab.active ? #f2f2f2 : #999999;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                BarButton {
+                    x: parent.width - self.width - 4px;
+                    y: 5px;
+                    height: 24px;
+                    symbol: "×";
+                    clicked => { root.tab-closed(tab.id); }
+                }
+            }
+
+            BarButton {
+                symbol: "+";
+                clicked => { root.tab-opened(); }
+            }
+        }
+    }
+
     view := Rectangle {
+        y: bar.height;
+        height: root.height - bar.height;
+
         Image {
             width: 100%;
             height: 100%;

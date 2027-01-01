@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use glyphon::cosmic_text::fontdb::{FaceInfo, Language};
 use glyphon::{
     Attrs, Buffer, Cache, Color, ColorMode, Family, FontSystem, Metrics, Resolution, Shaping,
     Style, SwashCache, TextArea, TextAtlas, TextBounds, TextRenderer, Viewport, Weight,
@@ -13,8 +14,13 @@ use crate::colors;
 use crate::layout::{self, CellSize, Glyphs, Piece};
 use crate::quads::{Quad, Quads};
 
-/// Font of the terminal.
-const FONT: &str = "Cascadia Mono";
+/// Fonts of the terminal, by preference. The first ones have the icons that prompts use.
+const FONTS: [&str; 4] = [
+    "JetBrainsMonoNL NFM",
+    "JetBrainsMonoNL Nerd Font Mono",
+    "CaskaydiaMono NFM",
+    "Cascadia Mono",
+];
 
 /// Size of the font, in logical pixels.
 const FONT_SIZE: f32 = 15.0;
@@ -36,6 +42,7 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     font_system: FontSystem,
+    font: &'static str,
     swash_cache: SwashCache,
     viewport: Viewport,
     atlas: TextAtlas,
@@ -56,11 +63,13 @@ impl Renderer {
         let text_renderer: TextRenderer =
             TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
         let quads: Quads = Quads::new(&device, FORMAT);
-        let cell: CellSize = measure_cell(&mut font_system);
+        let font: &'static str = pick_font(&font_system);
+        let cell: CellSize = measure_cell(&mut font_system, font);
         Self {
             device,
             queue,
             font_system,
+            font,
             swash_cache: SwashCache::new(),
             viewport,
             atlas,
@@ -110,7 +119,7 @@ impl Renderer {
         }
         for piece in pieces {
             if !self.shaped.contains_key(&piece.glyphs) {
-                let buffer: Buffer = shape_text(&mut self.font_system, &piece.glyphs);
+                let buffer: Buffer = shape_text(&mut self.font_system, self.font, &piece.glyphs);
                 self.shaped.insert(piece.glyphs.clone(), buffer);
             }
         }
@@ -229,9 +238,24 @@ fn text_area<'a>(buffer: &'a Buffer, piece: &Piece, cell: CellSize, scale: f32) 
     }
 }
 
+/// The first of the preferred fonts that is installed, or else the last one.
+fn pick_font(font_system: &FontSystem) -> &'static str {
+    let installed = |name: &str| {
+        font_system.db().faces().any(|face: &FaceInfo| {
+            face.families
+                .iter()
+                .any(|(family, _): &(String, Language)| family == name)
+        })
+    };
+    FONTS
+        .into_iter()
+        .find(|name: &&str| installed(name))
+        .unwrap_or(FONTS[FONTS.len() - 1])
+}
+
 /// Shapes a text with the font of the terminal.
-fn shape_text(font_system: &mut FontSystem, glyphs: &Glyphs) -> Buffer {
-    let mut attributes: Attrs<'_> = Attrs::new().family(Family::Name(FONT));
+fn shape_text(font_system: &mut FontSystem, font: &str, glyphs: &Glyphs) -> Buffer {
+    let mut attributes: Attrs<'_> = Attrs::new().family(Family::Name(font));
     if glyphs.bold {
         attributes = attributes.weight(Weight::BOLD);
     }
@@ -245,13 +269,13 @@ fn shape_text(font_system: &mut FontSystem, glyphs: &Glyphs) -> Buffer {
 }
 
 /// Measures the advance of the font.
-fn measure_cell(font_system: &mut FontSystem) -> CellSize {
+fn measure_cell(font_system: &mut FontSystem, font: &str) -> CellSize {
     let sample: Glyphs = Glyphs {
         text: "MMMMMMMMMM".to_string(),
         bold: false,
         italic: false,
     };
-    let width: f32 = shape_text(font_system, &sample)
+    let width: f32 = shape_text(font_system, font, &sample)
         .layout_runs()
         .next()
         .map_or(FONT_SIZE * 0.6, |run: glyphon::LayoutRun<'_>| {

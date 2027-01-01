@@ -24,6 +24,10 @@ pub enum Command {
     Paste,
     PageUp,
     PageDown,
+    NewTab,
+    CloseTab,
+    NextTab,
+    PreviousTab,
 }
 
 /// Command of a key press, if it is a shortcut of the terminal.
@@ -34,6 +38,12 @@ pub fn command(text: &str, modifiers: Modifiers, has_selection: bool) -> Option<
     let is = |key: Key| char::from(key) == character;
     let control: bool = modifiers.control && !modifiers.alt;
     match character {
+        't' | '\u{14}' if control && modifiers.shift => Some(Command::NewTab),
+        'w' | '\u{17}' if control && modifiers.shift => Some(Command::CloseTab),
+        _ if control && modifiers.shift && (is(Key::Tab) || is(Key::Backtab)) => {
+            Some(Command::PreviousTab)
+        }
+        _ if control && is(Key::Tab) => Some(Command::NextTab),
         'c' | '\u{3}' if control && (modifiers.shift || has_selection) => Some(Command::Copy),
         'v' | '\u{16}' if control => Some(Command::Paste),
         _ if modifiers.shift && is(Key::Insert) => Some(Command::Paste),

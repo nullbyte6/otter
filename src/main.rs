@@ -9,15 +9,15 @@ mod layout;
 mod quads;
 mod renderer;
 mod selection;
+mod tabs;
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use app::Terminal;
+use app::{Terminal, request_refresh};
 use keyboard::Modifiers;
-use otter_core::Session;
 use renderer::Renderer;
 use slint::wgpu_30::WGPUConfiguration;
 use slint::{ComponentHandle, GraphicsAPI, RenderingState, SharedString, Weak};
@@ -41,6 +41,7 @@ fn main() -> Result<(), Failure> {
 
     connect_keyboard(&window, &terminal);
     connect_mouse(&window, &terminal);
+    connect_tabs(&window, &terminal);
     connect_drawing(&window, &terminal, &pending);
     start_on_setup(&window, &terminal, &pending)?;
 
@@ -107,6 +108,33 @@ fn connect_mouse(window: &AppWindow, terminal: &Shared) {
     });
 }
 
+/// Opens, shows and closes tabs from the tab bar and when a shell ends.
+fn connect_tabs(window: &AppWindow, terminal: &Shared) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_tab_opened(move || {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            if let Err(error) = terminal.open_tab() {
+                eprintln!("Otter could not open a tab: {error}");
+            }
+        });
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_tab_selected(move |id: i32| {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.select_tab(id);
+        });
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_tab_closed(move |id: i32| {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.close_tab(id);
+        });
+    });
+}
+
 /// Redraws when the shell draws or the window changes size.
 fn connect_drawing(window: &AppWindow, terminal: &Shared, pending: &Arc<AtomicBool>) {
     let weak: Weak<AppWindow> = window.as_weak();
@@ -127,7 +155,7 @@ fn connect_drawing(window: &AppWindow, terminal: &Shared, pending: &Arc<AtomicBo
     });
 }
 
-/// Starts the shell as soon as Slint hands over its graphics device.
+/// Opens the first tab as soon as Slint hands over its graphics device.
 fn start_on_setup(
     window: &AppWindow,
     terminal: &Shared,
@@ -144,9 +172,9 @@ fn start_on_setup(
                 return;
             };
             let renderer: Renderer = Renderer::new(device.clone(), queue.clone());
-            match start_session(weak.clone(), Arc::clone(&pending)) {
-                Ok(session) => {
-                    *terminal.borrow_mut() = Some(Terminal::new(renderer, session, (80, 24)));
+            match Terminal::new(renderer, weak.clone(), Arc::clone(&pending)) {
+                Ok(opened) => {
+                    *terminal.borrow_mut() = Some(opened);
                     request_refresh(&weak, &pending);
                 }
                 Err(error) => {
@@ -157,25 +185,4 @@ fn start_on_setup(
         },
     )?;
     Ok(())
-}
-
-/// Starts a shell that asks the window to redraw and closes it on exit.
-fn start_session(weak: Weak<AppWindow>, pending: Arc<AtomicBool>) -> Result<Session, Failure> {
-    let session: Session = Session::start(
-        80,
-        24,
-        move || request_refresh(&weak, &pending),
-        || {
-            let _ = slint::quit_event_loop();
-        },
-    )
-    .map_err(|error: Box<dyn std::error::Error + Send + Sync>| error.to_string())?;
-    Ok(session)
-}
-
-/// Asks for one redraw on the interface thread, unless one is already waiting.
-fn request_refresh(weak: &Weak<AppWindow>, pending: &AtomicBool) {
-    if !pending.swap(true, Ordering::SeqCst) {
-        let _ = weak.upgrade_in_event_loop(|window: AppWindow| window.invoke_refresh());
-    }
 }
