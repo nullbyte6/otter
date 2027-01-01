@@ -147,13 +147,20 @@ export component AppWindow inherits Window {
                 alignment: center;
 
                 FlatButton {
-                    width: self.min-width;
-                    height: self.min-height;
+                    width: 32px * Look.scale;
+                    height: 28px * Look.scale;
                     clicked => { root.tab-opened(); }
-                    Label {
-                        text: "+";
-                        font-size: Look.text-size + 3px;
-                        horizontal-alignment: center;
+                    Path {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 19px * Look.scale;
+                        height: self.width;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        commands: "M 12 3 L 12 21 M 3 12 L 21 12";
+                        stroke: Look.text;
+                        stroke-width: 1.6px;
+                        fill: transparent;
                     }
                 }
             }
@@ -162,17 +169,19 @@ export component AppWindow inherits Window {
                 alignment: center;
 
                 FlatButton {
-                    width: self.min-width;
-                    height: self.min-height;
+                    width: 32px * Look.scale;
+                    height: 28px * Look.scale;
                     clicked => { root.settings-open = !root.settings-open; }
                     Path {
-                        width: 15px * Look.scale;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 19px * Look.scale;
                         height: self.width;
                         viewbox-width: 24;
                         viewbox-height: 24;
                         commands: "M 19.3 10.2 L 21.9 10.6 L 21.9 13.4 L 19.3 13.8 L 18.4 15.9 L 20.0 18.0 L 18.0 20.0 L 15.9 18.4 L 13.8 19.3 L 13.4 21.9 L 10.6 21.9 L 10.2 19.3 L 8.1 18.4 L 6.0 20.0 L 4.0 18.0 L 5.6 15.9 L 4.7 13.8 L 2.1 13.4 L 2.1 10.6 L 4.7 10.2 L 5.6 8.1 L 4.0 6.0 L 6.0 4.0 L 8.1 5.6 L 10.2 4.7 L 10.6 2.1 L 13.4 2.1 L 13.8 4.7 L 15.9 5.6 L 18.0 4.0 L 20.0 6.0 L 18.4 8.1 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12 Z";
                         stroke: root.settings-open ? Look.accent : Look.text;
-                        stroke-width: 1.3px;
+                        stroke-width: 1.6px;
                         fill: transparent;
                         animate stroke { duration: Look.quick; }
                     }

@@ -9,6 +9,7 @@
 - Update the settings panel with the controls of Koi and its five themes.
 - Add a padding setting around the terminal.
 - Add the color picker of Koi for a custom accent color.
+- Update the new tab and settings symbols, now bigger and centered.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.
