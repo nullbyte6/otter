@@ -62,6 +62,8 @@ export component AppWindow inherits Window {
 
     callback palette-searched(query: string);
     callback palette-run(index: int);
+    callback palette-adjusted(index: int, places: int);
+    callback palette-colored(index: int, digits: string);
     in-out property <bool> search-open;
     in property <string> search-count;
     in-out property <bool> paste-open;
@@ -399,10 +401,9 @@ export component AppWindow inherits Window {
         shown: root.palette-open;
         entries: root.palette-entries;
         searched(query) => { root.palette-searched(query); }
-        run(index) => {
-            root.palette-open = false;
-            root.palette-run(index);
-        }
+        run(index) => { root.palette-run(index); }
+        adjusted(index, places) => { root.palette-adjusted(index, places); }
+        colored(index, digits) => { root.palette-colored(index, digits); }
         closed => { root.palette-open = false; }
     }
 

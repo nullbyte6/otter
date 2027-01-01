@@ -293,9 +293,29 @@ fn connect_palette(window: &AppWindow, terminal: &Shared) {
     let weak: Weak<AppWindow> = window.as_weak();
     let shared: Shared = Rc::clone(terminal);
     window.on_palette_run(move |index: i32| {
-        act(&weak, &shared, |terminal: &mut Terminal| {
-            terminal.run_palette(index);
-        });
+        if let Some(window) = weak.upgrade() {
+            act(&weak, &shared, |terminal: &mut Terminal| {
+                terminal.run_palette(&window, index);
+            });
+        }
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_palette_adjusted(move |index: i32, places: i32| {
+        if let Some(window) = weak.upgrade() {
+            act(&weak, &shared, |terminal: &mut Terminal| {
+                terminal.adjust_palette(&window, index, places);
+            });
+        }
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_palette_colored(move |index: i32, digits: SharedString| {
+        if let Some(window) = weak.upgrade() {
+            act(&weak, &shared, |terminal: &mut Terminal| {
+                terminal.color_palette(&window, index, &digits);
+            });
+        }
     });
 }
 

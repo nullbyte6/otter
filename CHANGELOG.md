@@ -35,6 +35,8 @@
 - Add the command palette, opened with Ctrl+K, that lists each command with its shortcut.
 - Add the README.
 - Update the window to open maximized, and centered when restored.
+- Add the settings to the command palette, each with its own control.
+- Add opening each shell from the command palette.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.

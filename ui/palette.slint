@@ -1,44 +1,102 @@
-//! Search box over the window that runs commands, each listed with its shortcut.
+//! Search box over the window that runs commands and changes settings.
 
 import { Look } from "look.slint";
 import { Label } from "controls.slint";
 
-/// A command as the list shows it.
-export struct PaletteEntry {
-    name: string,
-    shortcut: string,
+/// What a row does: runs a command, flips a switch, steps through values or takes a color.
+export enum PaletteKind {
+    command,
+    toggle,
+    stepper,
+    color,
 }
 
-/// Dimmed layer with the search box and the matching commands. It fades and slides in and
-/// out as `shown` changes. The arrows move over the commands, Enter runs one and Escape
-/// closes it.
+/// A row of the list. The value is the shortcut of a command or what a setting is.
+export struct PaletteEntry {
+    name: string,
+    value: string,
+    kind: PaletteKind,
+    checked: bool,
+    tint: color,
+}
+
+/// A small square button with a sign.
+component StepButton inherits Rectangle {
+    in property <string> sign;
+
+    callback clicked();
+
+    width: 24px * Look.scale;
+    height: 22px * Look.scale;
+    border-radius: 6px * Look.roundness;
+    border-width: 1px;
+    border-color: Look.outline;
+    background: touch.has-hover ? Look.text.with-alpha(0.1) : transparent;
+
+    Label {
+        width: parent.width;
+        height: parent.height;
+        text: root.sign;
+        horizontal-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Dimmed layer with the search box and the matching rows. It fades and slides in and out
+/// as `shown` changes. The arrows move over the rows and change the selected setting,
+/// Enter runs a command or flips a switch and Escape closes it.
 export component CommandPalette inherits Rectangle {
     in property <bool> shown;
     in property <[PaletteEntry]> entries;
 
     property <float> presence: root.shown ? 1 : 0;
     property <int> selected;
-    property <length> row-height: 30px * Look.scale;
+    property <length> row-height: 32px * Look.scale;
+    property <bool> editing-color;
 
     callback searched(query: string);
     callback run(index: int);
+    callback adjusted(index: int, places: int);
+    callback colored(index: int, digits: string);
     callback closed();
 
     /// Empties the search and takes the keyboard.
     public function take-keyboard() {
         root.selected = 0;
+        root.editing-color = false;
         query.text = "";
         list.content-y = 0px;
         root.searched("");
         query.focus();
     }
 
-    /// Selects a command and scrolls just enough to show it.
+    /// Selects a row and scrolls just enough to show it.
     function select(index: int) {
         root.selected = clamp(index, 0, max(0, root.entries.length - 1));
         list.content-y = max(list.content-y, -root.selected * root.row-height);
         list.content-y = min(list.content-y,
             list.height - (root.selected + 1) * root.row-height);
+    }
+
+    /// Does what Enter does on the selected row.
+    function activate() {
+        if (root.selected >= root.entries.length) {
+            return;
+        }
+        if (root.entries[root.selected].kind == PaletteKind.color) {
+            root.editing-color = true;
+        } else {
+            root.run(root.selected);
+        }
+    }
+
+    /// Gives the keyboard back to the search after editing a color.
+    function end-editing() {
+        root.editing-color = false;
+        query.focus();
     }
 
     background: black.with-alpha(0.45);
@@ -77,7 +135,7 @@ export component CommandPalette inherits Rectangle {
                 Label {
                     x: 4px;
                     height: parent.height;
-                    text: @tr("Type a command");
+                    text: @tr("Type a command or a setting");
                     color: Look.muted;
                     visible: query.text == "";
                 }
@@ -104,9 +162,7 @@ export component CommandPalette inherits Rectangle {
                             return accept;
                         }
                         if (event.text == Key.Return) {
-                            if (root.selected < root.entries.length) {
-                                root.run(root.selected);
-                            }
+                            root.activate();
                             return accept;
                         }
                         if (event.text == Key.DownArrow) {
@@ -115,6 +171,13 @@ export component CommandPalette inherits Rectangle {
                         }
                         if (event.text == Key.UpArrow) {
                             root.select(root.selected - 1);
+                            return accept;
+                        }
+                        if ((event.text == Key.LeftArrow || event.text == Key.RightArrow)
+                                && root.selected < root.entries.length
+                                && (root.entries[root.selected].kind == PaletteKind.stepper
+                                    || root.entries[root.selected].kind == PaletteKind.toggle)) {
+                            root.adjusted(root.selected, event.text == Key.LeftArrow ? -1 : 1);
                             return accept;
                         }
                         return reject;
@@ -128,7 +191,7 @@ export component CommandPalette inherits Rectangle {
             }
 
             if root.entries.length == 0: Label {
-                text: @tr("No matching command");
+                text: @tr("Nothing matches");
                 color: Look.muted;
                 horizontal-alignment: center;
             }
@@ -146,23 +209,133 @@ export component CommandPalette inherits Rectangle {
                     border-color: Look.accent;
                     background: touch.has-hover ? Look.hover : transparent;
 
-                    Label {
-                        x: 10px;
-                        width: parent.width - 150px * Look.scale;
-                        height: parent.height;
-                        text: entry.name;
-                    }
-
-                    Label {
-                        x: parent.width - self.width - 10px;
-                        height: parent.height;
-                        text: entry.shortcut;
-                        color: Look.muted;
-                        font-size: Look.text-size - 2px;
-                    }
-
                     touch := TouchArea {
-                        clicked => { root.run(index); }
+                        clicked => {
+                            root.selected = index;
+                            root.activate();
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+
+                        Label {
+                            text: entry.name;
+                            horizontal-stretch: 1;
+                        }
+
+                        if entry.kind == PaletteKind.command: Label {
+                            text: entry.value;
+                            color: Look.muted;
+                            font-size: Look.text-size - 2px;
+                        }
+
+                        if entry.kind == PaletteKind.toggle: VerticalLayout {
+                            alignment: center;
+
+                            Rectangle {
+                                width: 16px;
+                                height: 16px;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: entry.checked ? Look.accent : Look.muted;
+                                background: entry.checked ? Look.accent : transparent;
+                                animate background, border-color { duration: Look.quick; }
+                            }
+                        }
+
+                        if entry.kind == PaletteKind.stepper: HorizontalLayout {
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                alignment: center;
+
+                                StepButton {
+                                    sign: "−";
+                                    clicked => { root.adjusted(index, -1); }
+                                }
+                            }
+
+                            Label {
+                                min-width: 60px * Look.scale;
+                                text: entry.value;
+                                horizontal-alignment: center;
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+
+                                StepButton {
+                                    sign: "+";
+                                    clicked => { root.adjusted(index, 1); }
+                                }
+                            }
+                        }
+
+                        if entry.kind == PaletteKind.color: field := HorizontalLayout {
+                            property <bool> editing: root.editing-color
+                                && index == root.selected;
+
+                            spacing: 8px;
+
+                            changed editing => {
+                                if (self.editing) {
+                                    digits.focus();
+                                    digits.select-all();
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+
+                                Rectangle {
+                                    width: 16px;
+                                    height: 16px;
+                                    border-radius: 8px;
+                                    background: entry.tint;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+
+                                Rectangle {
+                                    width: 90px * Look.scale;
+                                    height: 24px * Look.scale;
+                                    border-radius: 6px * Look.roundness;
+                                    border-width: 1px;
+                                    border-color: field.editing ? Look.accent
+                                        : Look.outline;
+
+                                    digits := TextInput {
+                                        x: 6px;
+                                        width: parent.width - 12px;
+                                        height: parent.height;
+                                        vertical-alignment: center;
+                                        color: Look.text;
+                                        font-size: Look.text-size;
+                                        single-line: true;
+                                        text: entry.value;
+
+                                        key-pressed(event) => {
+                                            if (event.text == Key.Escape) {
+                                                self.text = entry.value;
+                                                root.end-editing();
+                                                return accept;
+                                            }
+                                            if (event.text == Key.Return) {
+                                                root.colored(index, self.text);
+                                                root.end-editing();
+                                                return accept;
+                                            }
+                                            return reject;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -17,12 +17,12 @@ use crate::history::{self, History};
 use crate::keyboard::{self, Command, Modifiers};
 use crate::layout::CellSize;
 use crate::links::{self, Link};
-use crate::palette::Palette;
+use crate::palette::{self, Palette, Values};
 use crate::profiles::{self, Profile};
 use crate::renderer::{Highlight, Renderer};
 use crate::search::Search;
 use crate::selection::Selection;
-use crate::settings::{Fonts, Settings};
+use crate::settings::{ACCENTS, Fonts, Settings};
 use crate::tabs::{self, Tab};
 use crate::{AppWindow, DurationLabel, LinkLabel, Setting, TabInfo};
 
@@ -252,14 +252,64 @@ impl Terminal {
 
     /// Lists the commands of the palette that match a query.
     pub fn search_palette(&mut self, window: &AppWindow, query: &str) {
-        self.palette.search(window, query);
+        let values: Values<'_> = Values {
+            settings: &self.settings,
+            fonts: &self.fonts,
+            profiles: &self.profiles,
+        };
+        self.palette.search(window, query, values);
     }
 
-    /// Runs the command of a row of the palette.
-    pub fn run_palette(&mut self, index: i32) {
+    /// Runs the command or opens the shell of a row of the palette, which closes it, or
+    /// flips the switch of the row.
+    pub fn run_palette(&mut self, window: &AppWindow, index: i32) {
         if let Some(command) = self.palette.command(index) {
+            window.set_palette_open(false);
             self.run(command);
+        } else if let Some(shell) = self.palette.shell(index) {
+            window.set_palette_open(false);
+            if let Err(error) = self.open_profile(shell) {
+                eprintln!("Otter could not open a tab: {error}");
+            }
+        } else {
+            self.adjust_palette(window, index, 0);
         }
+    }
+
+    /// Moves the setting of a row of the palette some places.
+    pub fn adjust_palette(&mut self, window: &AppWindow, index: i32, places: i32) {
+        let Some(setting) = self.palette.setting(index) else {
+            return;
+        };
+        let values: Values<'_> = Values {
+            settings: &self.settings,
+            fonts: &self.fonts,
+            profiles: &self.profiles,
+        };
+        if let Some(value) = palette::moved(setting, places, values) {
+            self.change_from_palette(window, setting, value);
+        }
+    }
+
+    /// Takes the color typed in the palette as the accent.
+    pub fn color_palette(&mut self, window: &AppWindow, index: i32, digits: &str) {
+        if let Some(setting) = self.palette.setting(index)
+            && let Some(color) = palette::parse_color(digits)
+        {
+            self.change_from_palette(window, setting, color);
+            self.change_from_palette(window, Setting::Accent, ACCENTS.len() as i32);
+        }
+    }
+
+    /// Changes a setting and lists the palette again with its new value.
+    fn change_from_palette(&mut self, window: &AppWindow, setting: Setting, value: i32) {
+        self.change_setting(window, setting, value);
+        let values: Values<'_> = Values {
+            settings: &self.settings,
+            fonts: &self.fonts,
+            profiles: &self.profiles,
+        };
+        self.palette.list(window, values);
     }
 
     /// Lists the saved commands that match a query.
