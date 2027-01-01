@@ -45,11 +45,13 @@ export component AppWindow inherits Window {
     in property <length> cursor-width;
     in property <length> cursor-height;
     in property <bool> cursor-shown;
+    in property <color> cursor-color;
     in property <bool> scrolling;
     in property <SettingsView> settings;
     in property <[color]> accents;
     in property <[string]> interface-fonts;
     in property <[string]> terminal-fonts;
+    in property <[string]> color-themes;
     in property <[string]> profiles;
     in property <[string]> start-folders;
 
@@ -256,7 +258,7 @@ export component AppWindow inherits Window {
                 width: root.cursor-width;
                 height: root.cursor-height;
                 opacity: root.cursor-shown ? 0.55 : 0;
-                background: Look.accent;
+                background: root.cursor-color;
                 animate x, y { duration: Look.animations ? 70ms : 0ms; easing: ease-out; }
                 animate width, height, opacity { duration: Look.quick; }
             }
@@ -374,6 +376,7 @@ export component AppWindow inherits Window {
             accents: root.accents;
             interface-fonts: root.interface-fonts;
             terminal-fonts: root.terminal-fonts;
+            color-themes: root.color-themes;
             profiles: root.profiles;
             start-folders: root.start-folders;
             folder-requested(profile) => { root.folder-requested(profile); }

@@ -32,8 +32,10 @@ const COMMANDS: [(&str, &str, Command); 19] = [
 ];
 
 /// Every setting of the palette, with its name.
-const SETTINGS: [(&str, Setting); 13] = [
-    ("Theme", Setting::Appearance),
+const SETTINGS: [(&str, Setting); 15] = [
+    ("App theme", Setting::Appearance),
+    ("Terminal color theme", Setting::ColorTheme),
+    ("Cursor with the accent color", Setting::AccentCursor),
     ("Accent color", Setting::Accent),
     ("Custom accent color", Setting::CustomAccent),
     ("Corner roundness", Setting::Roundness),
@@ -196,6 +198,8 @@ pub fn moved(setting: Setting, places: i32, values: Values<'_>) -> Option<i32> {
         Setting::Animations => switch(settings.animations),
         Setting::SaveHistory => switch(settings.save_history),
         Setting::HideSecrets => switch(settings.hide_secrets),
+        Setting::AccentCursor => switch(settings.accent_cursor),
+        Setting::ColorTheme => place(&values.fonts.themes, &settings.color_theme),
         Setting::CustomAccent => return None,
     };
     Some(value)
@@ -244,6 +248,8 @@ fn describe(name: &str, setting: Setting, values: Values<'_>) -> PaletteEntry {
         Setting::Animations => (PaletteKind::Toggle, String::new(), settings.animations),
         Setting::SaveHistory => (PaletteKind::Toggle, String::new(), settings.save_history),
         Setting::HideSecrets => (PaletteKind::Toggle, String::new(), settings.hide_secrets),
+        Setting::AccentCursor => (PaletteKind::Toggle, String::new(), settings.accent_cursor),
+        Setting::ColorTheme => (PaletteKind::Stepper, settings.color_theme.clone(), false),
     };
     PaletteEntry {
         name: name.into(),

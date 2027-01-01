@@ -13,6 +13,7 @@ use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel, Weak};
 
 use crate::appearance;
 use crate::colors::{Rgb, Scheme};
+use crate::fade::{Colors, Fade};
 use crate::history::{self, History};
 use crate::keyboard::{self, Command, Modifiers};
 use crate::layout::CellSize;
@@ -24,6 +25,7 @@ use crate::search::Search;
 use crate::selection::Selection;
 use crate::settings::{ACCENTS, Fonts, Settings};
 use crate::tabs::{self, Tab};
+use crate::themes::{self, AUTOMATIC, Theme};
 use crate::{AppWindow, DurationLabel, LinkLabel, Setting, TabInfo};
 
 /// Lines that one step of the mouse wheel moves.
@@ -57,6 +59,8 @@ pub struct Terminal {
     history: History,
     links: Vec<Link>,
     palette: Palette,
+    themes: Vec<Theme>,
+    fade: Fade,
     held_paste: Option<(i32, String)>,
     selecting: bool,
     size: (usize, usize),
@@ -72,7 +76,11 @@ impl Terminal {
         window: Weak<AppWindow>,
         pending: Arc<AtomicBool>,
     ) -> Result<Self, Box<dyn Error>> {
-        let fonts: Fonts = renderer.load_fonts();
+        let mut fonts: Fonts = renderer.load_fonts();
+        let themes: Vec<Theme> = themes::load();
+        fonts.themes = std::iter::once(AUTOMATIC.to_string())
+            .chain(themes.iter().map(|theme: &Theme| theme.name.clone()))
+            .collect();
         let profiles: Vec<Profile> = profiles::detect();
         let settings: Settings = Settings::load(&fonts, &profiles);
         let bar: Rc<VecModel<TabInfo>> = Rc::new(VecModel::default());
@@ -96,6 +104,8 @@ impl Terminal {
             history: History::default(),
             links: Vec::new(),
             palette: Palette::default(),
+            themes,
+            fade: Fade::default(),
             held_paste: None,
             selecting: false,
             size: INITIAL_SIZE,
@@ -385,7 +395,6 @@ impl Terminal {
         }
         self.fit_grid(window.get_view_width(), window.get_view_height());
         tabs::update_bar(&self.bar, &self.tabs, self.active);
-        window.set_scrolling(self.pending_scroll != 0);
 
         let Some(tab) = self.tabs.get(self.active) else {
             return;
@@ -396,7 +405,10 @@ impl Terminal {
             window.set_search_count(self.search.count().into());
         }
         let snapshot: Snapshot = tab.session.snapshot(self.settings.hide_secrets);
-        let scheme: Scheme = Scheme::new(self.settings.appearance, appearance::accent(window));
+        let wanted: Colors =
+            appearance::colors(&self.settings, &self.themes, appearance::accent(window));
+        let scheme: Scheme = self.fade.show(window, wanted, self.settings.animations);
+        window.set_scrolling(self.pending_scroll != 0 || self.fade.is_running());
         self.first_line = snapshot.first_line;
         let highlights: Vec<Highlight> = self.highlights(window.get_search_open(), &scheme);
         match self.renderer.draw(

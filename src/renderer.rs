@@ -94,6 +94,7 @@ impl Renderer {
         Fonts {
             terminal,
             interface,
+            themes: Vec::new(),
         }
     }
 

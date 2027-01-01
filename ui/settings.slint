@@ -20,6 +20,8 @@ export enum Setting {
     default-profile,
     save-history,
     hide-secrets,
+    color-theme,
+    accent-cursor,
 }
 
 /// The values that the panel shows. The fonts are places in their lists.
@@ -36,6 +38,8 @@ export struct SettingsView {
     default-profile: int,
     save-history: bool,
     hide-secrets: bool,
+    color-theme: int,
+    accent-cursor: bool,
 }
 
 /// A setting of the panel, which lights up with an accent bar while the keyboard is on it.
@@ -78,6 +82,7 @@ export component SettingsPanel inherits Rectangle {
     in property <[color]> accents;
     in property <[string]> interface-fonts;
     in property <[string]> terminal-fonts;
+    in property <[string]> color-themes;
     in property <[string]> profiles;
     in property <[string]> start-folders;
 
@@ -112,15 +117,15 @@ export component SettingsPanel inherits Rectangle {
     /// The first setting of the next section, or of the previous one when going back.
     pure function section(places: int) -> int {
         if (places > 0) {
-            return root.current < 6 ? 6 : root.current < 9 ? 9
-                : root.current < 10 + root.profiles.length ? 10 + root.profiles.length
+            return root.current < 6 ? 6 : root.current < 11 ? 11
                 : root.current < 12 + root.profiles.length ? 12 + root.profiles.length
-                : 13 + root.profiles.length;
+                : root.current < 14 + root.profiles.length ? 14 + root.profiles.length
+                : 15 + root.profiles.length;
         }
-        return root.current > 13 + root.profiles.length ? 13 + root.profiles.length
+        return root.current > 15 + root.profiles.length ? 15 + root.profiles.length
+            : root.current > 14 + root.profiles.length ? 14 + root.profiles.length
             : root.current > 12 + root.profiles.length ? 12 + root.profiles.length
-            : root.current > 10 + root.profiles.length ? 10 + root.profiles.length
-            : root.current > 9 ? 9 : root.current > 6 ? 6 : 0;
+            : root.current > 11 ? 11 : root.current > 6 ? 6 : 0;
     }
 
     /// A value moved some places and kept between its limits.
@@ -145,21 +150,26 @@ export component SettingsPanel inherits Rectangle {
             root.changed(Setting.accent,
                 root.moved(root.values.accent, places, 0, root.accents.length));
         } else if (root.current == 6) {
+            root.changed(Setting.color-theme,
+                root.moved(root.values.color-theme, places, 0, root.color-themes.length - 1));
+        } else if (root.current == 7) {
+            root.changed(Setting.accent-cursor, places > 0 ? 1 : 0);
+        } else if (root.current == 8) {
             root.changed(Setting.terminal-font,
                 root.moved(root.values.terminal-font, places, 0, root.terminal-fonts.length - 1));
-        } else if (root.current == 7) {
+        } else if (root.current == 9) {
             root.changed(Setting.terminal-size,
                 root.moved(root.values.terminal-size, places, 10, 28));
-        } else if (root.current == 8) {
+        } else if (root.current == 10) {
             root.changed(Setting.padding, root.moved(root.values.padding, places * 2, 0, 32));
-        } else if (root.current == 9) {
+        } else if (root.current == 11) {
             root.changed(Setting.default-profile,
                 root.moved(root.values.default-profile, places, 0, root.profiles.length - 1));
-        } else if (root.current == 10 + root.profiles.length) {
-            root.changed(Setting.save-history, places > 0 ? 1 : 0);
-        } else if (root.current == 11 + root.profiles.length) {
-            root.changed(Setting.hide-secrets, places > 0 ? 1 : 0);
         } else if (root.current == 12 + root.profiles.length) {
+            root.changed(Setting.save-history, places > 0 ? 1 : 0);
+        } else if (root.current == 13 + root.profiles.length) {
+            root.changed(Setting.hide-secrets, places > 0 ? 1 : 0);
+        } else if (root.current == 14 + root.profiles.length) {
             root.changed(Setting.animations, places > 0 ? 1 : 0);
         }
     }
@@ -168,15 +178,17 @@ export component SettingsPanel inherits Rectangle {
     function activate() {
         if (root.current == 4) {
             root.changed(Setting.accent, -1);
-        } else if (root.current >= 10 && root.current < 10 + root.profiles.length) {
-            root.folder-requested(root.current - 10);
-        } else if (root.current == 10 + root.profiles.length) {
-            root.changed(Setting.save-history, root.values.save-history ? 0 : 1);
-        } else if (root.current == 11 + root.profiles.length) {
-            root.changed(Setting.hide-secrets, root.values.hide-secrets ? 0 : 1);
+        } else if (root.current == 7) {
+            root.changed(Setting.accent-cursor, root.values.accent-cursor ? 0 : 1);
+        } else if (root.current >= 12 && root.current < 12 + root.profiles.length) {
+            root.folder-requested(root.current - 12);
         } else if (root.current == 12 + root.profiles.length) {
-            root.changed(Setting.animations, Look.animations ? 0 : 1);
+            root.changed(Setting.save-history, root.values.save-history ? 0 : 1);
         } else if (root.current == 13 + root.profiles.length) {
+            root.changed(Setting.hide-secrets, root.values.hide-secrets ? 0 : 1);
+        } else if (root.current == 14 + root.profiles.length) {
+            root.changed(Setting.animations, Look.animations ? 0 : 1);
+        } else if (root.current == 15 + root.profiles.length) {
             Updates.requested();
         }
     }
@@ -196,10 +208,10 @@ export component SettingsPanel inherits Rectangle {
             if (event.text == Key.Escape) {
                 root.closed();
             } else if (event.text == Key.UpArrow || event.text == Key.Backtab) {
-                root.current = mod(root.current + 13 + root.profiles.length,
-                    14 + root.profiles.length);
+                root.current = mod(root.current + 15 + root.profiles.length,
+                    16 + root.profiles.length);
             } else if (event.text == Key.DownArrow || event.text == Key.Tab) {
-                root.current = mod(root.current + 1, 14 + root.profiles.length);
+                root.current = mod(root.current + 1, 16 + root.profiles.length);
             } else if (event.text == Key.PageUp) {
                 root.current = root.section(-1);
             } else if (event.text == Key.PageDown) {
@@ -207,7 +219,7 @@ export component SettingsPanel inherits Rectangle {
             } else if (event.text == Key.Home) {
                 root.current = 0;
             } else if (event.text == Key.End) {
-                root.current = 13 + root.profiles.length;
+                root.current = 15 + root.profiles.length;
             } else if (event.text == Key.LeftArrow) {
                 root.change(-1);
             } else if (event.text == Key.RightArrow) {
@@ -215,8 +227,8 @@ export component SettingsPanel inherits Rectangle {
             } else if (event.text == Key.Return || event.text == " ") {
                 root.activate();
             } else if ((event.text == Key.Delete || event.text == Key.Backspace)
-                    && root.current >= 10 && root.current < 10 + root.profiles.length) {
-                root.folder-reset(root.current - 10);
+                    && root.current >= 12 && root.current < 12 + root.profiles.length) {
+                root.folder-reset(root.current - 12);
             } else if (event.modifiers.control) {
                 root.shortcut(event.text, event.modifiers.control, event.modifiers.alt,
                     event.modifiers.shift);
@@ -255,7 +267,7 @@ export component SettingsPanel inherits Rectangle {
                 revealed(top, height) => { root.reveal(top, height); }
 
                 LabeledSlider {
-                    label: @tr("Theme");
+                    label: @tr("App theme");
                     limits: { minimum: 1, maximum: 5, step: 1 };
                     value: root.values.appearance;
                     value-text: root.appearances[self.value - 1];
@@ -359,6 +371,29 @@ export component SettingsPanel inherits Rectangle {
                 revealed(top, height) => { root.reveal(top, height); }
 
                 NamedDropdown {
+                    label: @tr("Color theme");
+                    options: root.color-themes;
+                    selected: root.values.color-theme;
+                    chosen(index) => { root.changed(Setting.color-theme, index); }
+                }
+            }
+
+            Row {
+                focused: root.current == 7;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                Toggle {
+                    label: @tr("Cursor with the accent color");
+                    checked: root.values.accent-cursor;
+                    toggled => { root.changed(Setting.accent-cursor, root.values.accent-cursor ? 0 : 1); }
+                }
+            }
+
+            Row {
+                focused: root.current == 8;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                NamedDropdown {
                     label: @tr("Code font");
                     options: root.terminal-fonts;
                     selected: root.values.terminal-font;
@@ -367,7 +402,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 7;
+                focused: root.current == 9;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 LabeledSlider {
@@ -380,7 +415,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 8;
+                focused: root.current == 10;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 LabeledSlider {
@@ -397,7 +432,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 9;
+                focused: root.current == 11;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 NamedDropdown {
@@ -409,7 +444,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             for profile[index] in root.profiles: Row {
-                focused: root.current == 10 + index;
+                focused: root.current == 12 + index;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 VerticalLayout {
@@ -446,7 +481,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 10 + root.profiles.length;
+                focused: root.current == 12 + root.profiles.length;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 Toggle {
@@ -457,7 +492,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 11 + root.profiles.length;
+                focused: root.current == 13 + root.profiles.length;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 Toggle {
@@ -472,7 +507,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 12 + root.profiles.length;
+                focused: root.current == 14 + root.profiles.length;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 Toggle {
@@ -487,7 +522,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 13 + root.profiles.length;
+                focused: root.current == 15 + root.profiles.length;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 HorizontalLayout {

@@ -2,20 +2,25 @@
 
 use otter_core::{Color, Style};
 
+use crate::themes::Theme;
+
 /// Red, green and blue.
 pub type Rgb = [u8; 3];
 
 /// Colors that a theme gives to the terminal.
+#[derive(Clone, Copy, PartialEq)]
 pub struct Scheme {
     pub foreground: Rgb,
     pub background: Rgb,
+    pub cursor: Rgb,
     pub selection: Rgb,
     pub found: Rgb,
     basic: [Rgb; 16],
 }
 
 impl Scheme {
-    /// The colors of an appearance, from 1, light, to 5, black, with a selection tinted by the accent.
+    /// The colors of an appearance, from 1, light, to 5, black, with the cursor of the accent
+    /// and a selection tinted by it.
     pub fn new(appearance: u8, accent: Rgb) -> Self {
         let (foreground, background, basic): (Rgb, Rgb, [Rgb; 16]) = match appearance {
             1 => ([56, 58, 66], [250, 250, 250], LIGHT),
@@ -24,20 +29,48 @@ impl Scheme {
             5 => ([204, 204, 204], [0, 0, 0], DARK),
             _ => ([204, 204, 204], [12, 12, 12], DARK),
         };
+        let selection: Rgb = blend(accent, background, 0.5);
         Self {
             foreground,
             background,
-            selection: mix(accent, background),
-            found: mix(mix(accent, background), background),
+            cursor: accent,
+            selection,
+            found: blend(selection, background, 0.5),
             basic,
+        }
+    }
+
+    /// The colors of a theme.
+    pub fn themed(theme: &Theme) -> Self {
+        Self {
+            foreground: theme.foreground,
+            background: theme.background,
+            cursor: theme.cursor,
+            selection: theme.selection,
+            found: blend(theme.selection, theme.background, 0.5),
+            basic: theme.basic,
+        }
+    }
+
+    /// The colors some way, from 0 to 1, between these and others.
+    pub fn toward(self, other: Self, way: f32) -> Self {
+        let mix = |from: Rgb, to: Rgb| blend(from, to, way);
+        Self {
+            foreground: mix(self.foreground, other.foreground),
+            background: mix(self.background, other.background),
+            cursor: mix(self.cursor, other.cursor),
+            selection: mix(self.selection, other.selection),
+            found: mix(self.found, other.found),
+            basic: std::array::from_fn(|index: usize| mix(self.basic[index], other.basic[index])),
         }
     }
 }
 
-/// Halfway between two colors.
-fn mix(first: Rgb, second: Rgb) -> Rgb {
+/// The color some way, from 0 to 1, between two.
+pub fn blend(from: Rgb, to: Rgb, way: f32) -> Rgb {
     std::array::from_fn(|channel: usize| {
-        ((u16::from(first[channel]) + u16::from(second[channel])) / 2) as u8
+        let start: f32 = f32::from(from[channel]);
+        (start + (f32::from(to[channel]) - start) * way).round() as u8
     })
 }
 

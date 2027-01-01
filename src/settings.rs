@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Setting;
 use crate::profiles::Profile;
+use crate::themes::AUTOMATIC;
 
 /// Accent colors offered besides the one of Windows: the coral of Koi and its others.
 pub const ACCENTS: [[u8; 3]; 8] = [
@@ -40,10 +41,11 @@ pub const INTERFACE_FONTS: [&str; 6] = [
     "JetBrainsMonoNL NFM",
 ];
 
-/// The fonts of each list that can be chosen, never empty.
+/// The fonts and the color themes of each list that can be chosen, never empty.
 pub struct Fonts {
     pub terminal: Vec<String>,
     pub interface: Vec<String>,
+    pub themes: Vec<String>,
 }
 
 /// The choices of the user. Start folders are kept by the name of their profile.
@@ -59,6 +61,8 @@ pub struct Settings {
     pub interface_font: String,
     pub terminal_size: i32,
     pub terminal_font: String,
+    pub color_theme: String,
+    pub accent_cursor: bool,
     pub animations: bool,
     pub save_history: bool,
     pub hide_secrets: bool,
@@ -79,6 +83,8 @@ impl Default for Settings {
             interface_font: String::new(),
             terminal_size: 15,
             terminal_font: String::new(),
+            color_theme: AUTOMATIC.to_string(),
+            accent_cursor: false,
             animations: true,
             save_history: true,
             hide_secrets: true,
@@ -98,6 +104,7 @@ impl Settings {
             .unwrap_or_default();
         keep_installed(&mut settings.terminal_font, &fonts.terminal);
         keep_installed(&mut settings.interface_font, &fonts.interface);
+        keep_installed(&mut settings.color_theme, &fonts.themes);
         if settings.profile(profiles).is_none()
             && let Some(first) = profiles.first()
         {
@@ -151,6 +158,8 @@ impl Settings {
             Setting::TerminalSize => self.terminal_size = value.clamp(10, 28),
             Setting::TerminalFont => choose(&mut self.terminal_font, &fonts.terminal, value),
             Setting::Animations => self.animations = value != 0,
+            Setting::ColorTheme => choose(&mut self.color_theme, &fonts.themes, value),
+            Setting::AccentCursor => self.accent_cursor = value != 0,
             Setting::SaveHistory => self.save_history = value != 0,
             Setting::HideSecrets => self.hide_secrets = value != 0,
             Setting::DefaultProfile => {

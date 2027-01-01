@@ -34,7 +34,9 @@ distributions.
 - **Safe pasting:** a text that would run several lines is shown before it is pasted.
 - **Keyboard first:** a command palette, letters that open links, and settings you move through
   with the arrows.
-- **Make it yours:** five themes, accent colors, fonts, roundness, padding, animations and a
+- **Color themes:** Catppuccin, Dracula, Gruvbox, Nord, Tokyo Night, Solarized or your own,
+  fading from one to another.
+- **Make it yours:** five app themes, accent colors, fonts, roundness, padding, animations and a
   toolbar you rearrange by holding `Alt`.
 - **Stay up to date:** the **Updates?** button of the settings installs the latest release.
 
@@ -82,6 +84,7 @@ Otter keeps everything in `%USERPROFILE%\.otter`:
 | `layout.json` | The order of the toolbar |
 | `history.jsonl` | The commands you ran and their output |
 | `fonts\` | Your own fonts, offered in the settings |
+| `themes\` | Your own color themes, as JSON schemes of Windows Terminal, read on start |
 
 > [!IMPORTANT]
 > The history is not encrypted. Secrets of known shapes are masked before they are written, but

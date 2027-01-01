@@ -2,15 +2,16 @@
 
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::colors::Rgb;
+use crate::colors::{Rgb, Scheme, blend};
+use crate::fade::{Chrome, Colors};
 use crate::profiles::Profile;
 use crate::settings::{ACCENTS, Fonts, Settings};
+use crate::themes::Theme;
 use crate::{AppWindow, Look, SettingsView};
 
 /// Shows the settings in the window and in its panel.
 pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[Profile]) {
     let look: Look<'_> = window.global::<Look>();
-    look.set_appearance(i32::from(settings.appearance));
     look.set_system_accent(settings.accent < 0);
     let chosen: Rgb = usize::try_from(settings.accent)
         .ok()
@@ -41,10 +42,13 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[
     window.set_start_folders(names(&folders));
     window.set_interface_fonts(names(&fonts.interface));
     window.set_terminal_fonts(names(&fonts.terminal));
+    window.set_color_themes(names(&fonts.themes));
     window.set_settings(SettingsView {
         appearance: i32::from(settings.appearance),
         save_history: settings.save_history,
         hide_secrets: settings.hide_secrets,
+        color_theme: place(&fonts.themes, &settings.color_theme),
+        accent_cursor: settings.accent_cursor,
         default_profile: settings
             .profile(profiles)
             .map_or(0, |index: usize| index as i32),
@@ -57,6 +61,59 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[
         terminal_size: settings.terminal_size,
         terminal_font: place(&fonts.terminal, &settings.terminal_font),
     });
+}
+
+/// The colors that the settings ask for: those of the chosen theme, which the bars and
+/// panels follow, or else those of the appearance.
+pub fn colors(settings: &Settings, themes: &[Theme], accent: Rgb) -> Colors {
+    let theme: Option<&Theme> = themes
+        .iter()
+        .find(|theme: &&Theme| theme.name == settings.color_theme);
+    let mut colors: Colors = match theme {
+        Some(theme) => {
+            let mix = |way: f32| blend(theme.background, theme.foreground, way);
+            Colors {
+                scheme: Scheme::themed(theme),
+                chrome: Chrome {
+                    background: theme.background,
+                    bar: mix(0.08),
+                    hover: mix(0.18),
+                    text: theme.foreground,
+                    muted: mix(0.65),
+                },
+            }
+        }
+        None => Colors {
+            scheme: Scheme::new(settings.appearance, accent),
+            chrome: chrome(settings.appearance),
+        },
+    };
+    if settings.accent_cursor {
+        colors.scheme.cursor = accent;
+    }
+    colors
+}
+
+/// The colors of the bars and panels of an appearance, from 1, light, to 5, black.
+fn chrome(appearance: u8) -> Chrome {
+    let (background, bar, hover): (u8, u8, u8) = match appearance {
+        1 => (250, 232, 216),
+        2 => (232, 214, 200),
+        3 => (28, 43, 61),
+        5 => (0, 17, 38),
+        _ => (12, 31, 51),
+    };
+    let (text, muted): (u8, u8) = match appearance {
+        1 | 2 => (28, 92),
+        _ => (242, 153),
+    };
+    Chrome {
+        background: [background; 3],
+        bar: [bar; 3],
+        hover: [hover; 3],
+        text: [text; 3],
+        muted: [muted; 3],
+    }
 }
 
 /// The accent color in use, which may be the one of Windows.

@@ -5,6 +5,7 @@
 mod app;
 mod appearance;
 mod colors;
+mod fade;
 mod folder_picker;
 mod fonts;
 mod history;
@@ -20,6 +21,7 @@ mod selection;
 mod settings;
 mod shell_integration;
 mod tabs;
+mod themes;
 mod toolbar;
 mod update;
 

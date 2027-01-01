@@ -38,6 +38,8 @@
 - Add the settings to the command palette, each with its own control.
 - Add opening each shell from the command palette.
 - Update the keyboard navigation of the settings, with sections and a clearer highlight.
+- Add color themes for the terminal, apart from the look of the application, with a folder
+  for your own and a fade when they change.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.

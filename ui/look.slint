@@ -2,26 +2,23 @@
 
 import { Palette } from "std-widgets.slint";
 
-/// The look that the settings give. An `appearance` of 1 to 5 goes from light through
-/// soft light, dark and deep dark to black, as in Koi.
+/// The look that the settings give. The colors are set by the terminal, which fades them
+/// from one theme to another.
 export global Look {
-    in property <int> appearance: 4;
     in property <bool> system-accent;
     in property <color> chosen-accent;
     in property <float> roundness: 1;
     in property <string> font: "Segoe UI";
     in property <length> text-size: 13px;
     in property <bool> animations: true;
-
-    property <bool> light: root.appearance <= 2;
+    in property <color> background: #0c0c0c;
+    in property <color> bar: #1f1f1f;
+    in property <color> hover: #333333;
+    in property <color> text: #f2f2f2;
+    in property <color> muted: #999999;
 
     out property <float> scale: root.text-size / 13px;
     out property <color> accent: root.system-accent ? Palette.accent-background : root.chosen-accent;
-    out property <color> background: [#fafafa, #e8e8e8, #1c1c1c, #0c0c0c, #000000][root.appearance - 1];
-    out property <color> bar: [#e8e8e8, #d6d6d6, #2b2b2b, #1f1f1f, #111111][root.appearance - 1];
-    out property <color> hover: [#d8d8d8, #c8c8c8, #3d3d3d, #333333, #262626][root.appearance - 1];
-    out property <color> text: root.light ? #1c1c1c : #f2f2f2;
-    out property <color> muted: root.light ? #5c5c5c : #999999;
     out property <color> outline: root.text.with-alpha(0.2);
 
     out property <duration> quick: root.animations ? 120ms : 0ms;
