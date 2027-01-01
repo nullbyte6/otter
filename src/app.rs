@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use arboard::Clipboard;
 use otter_core::{CursorShape, Launch, Position, Session, Snapshot};
@@ -36,6 +36,9 @@ const PREVIEW_LINES: usize = 8;
 
 /// Size of the code until the user changes it, in logical pixels.
 const DEFAULT_TERMINAL_SIZE: i32 = 15;
+
+/// Shortest time between two redraws that the output of a shell asks for.
+const FRAME: Duration = Duration::from_millis(16);
 
 /// Columns and rows of the grid until the window is measured.
 const INITIAL_SIZE: (usize, usize) = (80, 24);
@@ -815,8 +818,31 @@ fn start_session(
 /// Asks for one redraw on the interface thread, unless one is already waiting.
 pub fn request_refresh(window: &Weak<AppWindow>, pending: &AtomicBool) {
     if !pending.swap(true, Ordering::SeqCst) {
-        let _ = window.upgrade_in_event_loop(|window: AppWindow| window.invoke_refresh());
+        let _ = window.upgrade_in_event_loop(refresh_when_due);
     }
+}
+
+/// Redraws now, or once a frame has passed since the last redraw that a shell asked for, so
+/// that a flood of output is not drawn more often than it can be seen.
+fn refresh_when_due(window: AppWindow) {
+    thread_local! {
+        static LAST: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+    }
+    let wait: Duration = LAST.get().map_or(Duration::ZERO, |last: Instant| {
+        FRAME.saturating_sub(last.elapsed())
+    });
+    if wait.is_zero() {
+        LAST.set(Some(Instant::now()));
+        window.invoke_refresh();
+        return;
+    }
+    let weak: Weak<AppWindow> = window.as_weak();
+    slint::Timer::single_shot(wait, move || {
+        if let Some(window) = weak.upgrade() {
+            LAST.set(Some(Instant::now()));
+            window.invoke_refresh();
+        }
+    });
 }
 
 /// Puts a text in the clipboard, when there is one.
