@@ -2,6 +2,7 @@
 
 ## v27.01 - 2027-01-01
 
+- Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.
 - Add the history, scrolled with the wheel, and selecting, copying and pasting text.

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 128 128">
+  <mask id="otter" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+    <rect width="128" height="128" fill="#ffffff"/>
+    <path d="M 22 22 L 40 35 L 22 48 M 49 49 H 70" fill="none" stroke="#000000" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(76 101)">
+      <circle cx="-31" cy="-17" r="10" fill="#000000"/>
+      <circle cx="31" cy="-17" r="10" fill="#000000"/>
+      <path d="M -39 8 C -39 -19 -23 -29 0 -29 C 23 -29 39 -19 39 8 C 39 30 22 40 0 40 C -22 40 -39 30 -39 8 Z" fill="#000000"/>
+      <circle cx="-16" cy="-6" r="5.5" fill="#ffffff"/>
+      <circle cx="16" cy="-6" r="5.5" fill="#ffffff"/>
+      <path d="M -11 6 Q 0 1 11 6 Q 8 15 0 17 Q -8 15 -11 6 Z" fill="#ffffff"/>
+      <path d="M -18 13 L -32 11 M -18 20 L -31 23 M 18 13 L 32 11 M 18 20 L 31 23" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </mask>
+  <rect width="128" height="128" rx="29" fill="#ff7a6e" mask="url(#otter)"/>
+</svg>
