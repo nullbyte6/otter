@@ -10,7 +10,7 @@ use vte::Parser;
 use crate::screen::{Screen, Snapshot};
 
 /// Program that a session runs.
-const SHELL: &str = "powershell.exe";
+const SHELL: &str = "pwsh.exe";
 
 /// Bytes read from the shell at once.
 const READ_SIZE: usize = 4096;

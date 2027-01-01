@@ -2,6 +2,7 @@
 
 ## v27.01 - 2027-01-01
 
+- Update the shell to PowerShell 7 (`pwsh`).
 - Add the function keys, the modified arrows and the other keys that full screen programs use.
 - Add colors, wide characters, emojis and full screen programs to the terminal.
 - Update the name of the project from Taki to Otter.
