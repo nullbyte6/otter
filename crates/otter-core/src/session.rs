@@ -38,6 +38,8 @@ impl Session {
         let pair: PtyPair = native_pty_system().openpty(pty_size(columns, rows))?;
         let mut command: CommandBuilder = CommandBuilder::new(SHELL);
         command.cwd(std::env::current_dir()?);
+        command.env("TERM", "xterm-256color");
+        command.env("COLORTERM", "truecolor");
         let mut child: Box<dyn Child + Send + Sync> = pair.slave.spawn_command(command)?;
         let reader: Box<dyn Read + Send> = pair.master.try_clone_reader()?;
         let writer: Arc<Mutex<Box<dyn Write + Send>>> =

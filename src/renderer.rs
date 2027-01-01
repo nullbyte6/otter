@@ -1,10 +1,17 @@
-//! Draws the text of the terminal into a texture that Slint shows.
+//! Draws the cells of the terminal into a texture that Slint shows.
+
+use std::collections::HashMap;
 
 use glyphon::{
     Attrs, Buffer, Cache, Color, ColorMode, Family, FontSystem, Metrics, Resolution, Shaping,
-    SwashCache, TextArea, TextAtlas, TextBounds, TextRenderer, Viewport,
+    Style, SwashCache, TextArea, TextAtlas, TextBounds, TextRenderer, Viewport, Weight,
 };
+use otter_core::Cell;
 use slint::wgpu_30::wgpu;
+
+use crate::colors;
+use crate::layout::{self, CellSize, Glyphs, Piece};
+use crate::quads::{Quad, Quads};
 
 /// Font of the terminal.
 const FONT: &str = "Cascadia Mono";
@@ -18,23 +25,11 @@ const LINE_HEIGHT: f32 = 19.0;
 /// Format of the texture, one of those that Slint imports.
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-/// Background color, as sRGB values since the texture stores them unconverted.
-const BACKGROUND: wgpu::Color = wgpu::Color {
-    r: 0.047,
-    g: 0.047,
-    b: 0.047,
-    a: 1.0,
-};
+/// Shaped texts kept before starting over.
+const CACHE_LIMIT: usize = 8192;
 
 /// Failure while drawing.
 type Failure = Box<dyn std::error::Error>;
-
-/// Size of a cell of the grid, in logical pixels.
-#[derive(Clone, Copy)]
-pub struct CellSize {
-    pub width: f32,
-    pub height: f32,
-}
 
 /// Text renderer that shares the graphics device of Slint.
 pub struct Renderer {
@@ -45,12 +40,13 @@ pub struct Renderer {
     viewport: Viewport,
     atlas: TextAtlas,
     text_renderer: TextRenderer,
-    buffer: Buffer,
+    quads: Quads,
+    shaped: HashMap<Glyphs, Buffer>,
     cell: CellSize,
 }
 
 impl Renderer {
-    /// Prepares the font and the pipeline.
+    /// Prepares the font and the pipelines.
     pub fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
         let mut font_system: FontSystem = FontSystem::new();
         let cache: Cache = Cache::new(&device);
@@ -59,9 +55,8 @@ impl Renderer {
             TextAtlas::with_color_mode(&device, &queue, &cache, FORMAT, ColorMode::Web);
         let text_renderer: TextRenderer =
             TextRenderer::new(&mut atlas, &device, wgpu::MultisampleState::default(), None);
-        let mut buffer: Buffer =
-            Buffer::new(&mut font_system, Metrics::new(FONT_SIZE, LINE_HEIGHT));
-        let cell: CellSize = measure_cell(&mut font_system, &mut buffer);
+        let quads: Quads = Quads::new(&device, FORMAT);
+        let cell: CellSize = measure_cell(&mut font_system);
         Self {
             device,
             queue,
@@ -70,12 +65,13 @@ impl Renderer {
             viewport,
             atlas,
             text_renderer,
-            buffer,
+            quads,
+            shaped: HashMap::new(),
             cell,
         }
     }
 
-    /// Size of a cell of the grid.
+    /// Size of a cell of the grid, in logical pixels.
     pub fn cell(&self) -> CellSize {
         self.cell
     }
@@ -83,50 +79,63 @@ impl Renderer {
     /// Draws the lines into a new texture of the given size in physical pixels.
     pub fn draw(
         &mut self,
-        lines: &[String],
+        lines: &[Vec<Cell>],
         width: u32,
         height: u32,
         scale: f32,
     ) -> Result<slint::Image, Failure> {
-        self.prepare(lines, width, height, scale)?;
+        let cell: CellSize = CellSize {
+            width: self.cell.width * scale,
+            height: self.cell.height * scale,
+        };
+        let pieces: Vec<Piece> = layout::pieces(lines);
+        self.shape(&pieces);
+        self.prepare(&pieces, cell, width, height, scale)?;
+        let backgrounds: Vec<Quad> = layout::quads(lines, cell);
         let texture: wgpu::Texture = self.create_texture(width, height);
-        self.paint(&texture)?;
+        self.paint(&texture, &backgrounds)?;
         self.atlas.trim();
         Ok(slint::Image::try_from(texture)?)
     }
 
-    /// Shapes the text and uploads its glyphs.
+    /// Shapes the texts that are not shaped yet.
+    fn shape(&mut self, pieces: &[Piece]) {
+        if self.shaped.len() > CACHE_LIMIT {
+            self.shaped.clear();
+        }
+        for piece in pieces {
+            if !self.shaped.contains_key(&piece.glyphs) {
+                let buffer: Buffer = shape_text(&mut self.font_system, &piece.glyphs);
+                self.shaped.insert(piece.glyphs.clone(), buffer);
+            }
+        }
+    }
+
+    /// Places the shaped texts and uploads their glyphs.
     fn prepare(
         &mut self,
-        lines: &[String],
+        pieces: &[Piece],
+        cell: CellSize,
         width: u32,
         height: u32,
         scale: f32,
     ) -> Result<(), Failure> {
-        set_text(&mut self.font_system, &mut self.buffer, &lines.join("\n"));
         self.viewport
             .update(&self.queue, Resolution { width, height });
-        let area: TextArea<'_> = TextArea {
-            buffer: &self.buffer,
-            left: 0.0,
-            top: 0.0,
-            scale,
-            bounds: TextBounds {
-                left: 0,
-                top: 0,
-                right: width as i32,
-                bottom: height as i32,
-            },
-            default_color: Color::rgb(204, 204, 204),
-            custom_glyphs: &[],
-        };
+        let areas: Vec<TextArea<'_>> = pieces
+            .iter()
+            .filter_map(|piece: &Piece| {
+                let buffer: &Buffer = self.shaped.get(&piece.glyphs)?;
+                Some(text_area(buffer, piece, cell, scale))
+            })
+            .collect();
         self.text_renderer.prepare(
             &self.device,
             &self.queue,
             &mut self.font_system,
             &mut self.atlas,
             &self.viewport,
-            [area],
+            areas,
             &mut self.swash_cache,
         )?;
         Ok(())
@@ -150,9 +159,16 @@ impl Renderer {
         })
     }
 
-    /// Paints the background and the prepared text.
-    fn paint(&self, texture: &wgpu::Texture) -> Result<(), Failure> {
+    /// Paints the background, its rectangles and the prepared text.
+    fn paint(&self, texture: &wgpu::Texture, backgrounds: &[Quad]) -> Result<(), Failure> {
         let view: wgpu::TextureView = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let vertices: Option<wgpu::Buffer> = self.quads.upload(
+            &self.device,
+            &self.queue,
+            backgrounds,
+            texture.width(),
+            texture.height(),
+        );
         let mut encoder: wgpu::CommandEncoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
@@ -164,12 +180,15 @@ impl Renderer {
                         depth_slice: None,
                         resolve_target: None,
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(BACKGROUND),
+                            load: wgpu::LoadOp::Clear(background()),
                             store: wgpu::StoreOp::Store,
                         },
                     })],
                     ..Default::default()
                 });
+            if let Some(vertices) = &vertices {
+                self.quads.render(&mut pass, vertices);
+            }
             self.text_renderer
                 .render(&self.atlas, &self.viewport, &mut pass)?;
         }
@@ -178,17 +197,56 @@ impl Renderer {
     }
 }
 
-/// Replaces the text of the buffer, one line of the grid per line.
-fn set_text(font_system: &mut FontSystem, buffer: &mut Buffer, text: &str) {
-    let attributes: Attrs<'_> = Attrs::new().family(Family::Name(FONT));
-    buffer.set_text(text, &attributes, Shaping::Advanced, None);
+/// Color of the window as wgpu takes it.
+fn background() -> wgpu::Color {
+    let [r, g, b]: [f64; 3] = colors::BACKGROUND.map(|channel: u8| f64::from(channel) / 255.0);
+    wgpu::Color { r, g, b, a: 1.0 }
+}
+
+/// Places a shaped text at its cell, cut at the columns that it owns.
+fn text_area<'a>(buffer: &'a Buffer, piece: &Piece, cell: CellSize, scale: f32) -> TextArea<'a> {
+    let left: f32 = piece.column as f32 * cell.width;
+    let top: f32 = piece.row as f32 * cell.height;
+    let [red, green, blue]: [u8; 3] = piece.color;
+    TextArea {
+        buffer,
+        left,
+        top,
+        scale,
+        bounds: TextBounds {
+            left: left as i32,
+            top: top as i32,
+            right: (left + piece.columns as f32 * cell.width).ceil() as i32,
+            bottom: (top + cell.height).ceil() as i32,
+        },
+        default_color: Color::rgb(red, green, blue),
+        custom_glyphs: &[],
+    }
+}
+
+/// Shapes a text with the font of the terminal.
+fn shape_text(font_system: &mut FontSystem, glyphs: &Glyphs) -> Buffer {
+    let mut attributes: Attrs<'_> = Attrs::new().family(Family::Name(FONT));
+    if glyphs.bold {
+        attributes = attributes.weight(Weight::BOLD);
+    }
+    if glyphs.italic {
+        attributes = attributes.style(Style::Italic);
+    }
+    let mut buffer: Buffer = Buffer::new(font_system, Metrics::new(FONT_SIZE, LINE_HEIGHT));
+    buffer.set_text(&glyphs.text, &attributes, Shaping::Advanced, None);
     buffer.shape_until_scroll(font_system, false);
+    buffer
 }
 
 /// Measures the advance of the font.
-fn measure_cell(font_system: &mut FontSystem, buffer: &mut Buffer) -> CellSize {
-    set_text(font_system, buffer, "MMMMMMMMMM");
-    let width: f32 = buffer
+fn measure_cell(font_system: &mut FontSystem) -> CellSize {
+    let sample: Glyphs = Glyphs {
+        text: "MMMMMMMMMM".to_string(),
+        bold: false,
+        italic: false,
+    };
+    let width: f32 = shape_text(font_system, &sample)
         .layout_runs()
         .next()
         .map_or(FONT_SIZE * 0.6, |run: glyphon::LayoutRun<'_>| {

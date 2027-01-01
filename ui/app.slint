@@ -11,8 +11,9 @@ export component AppWindow inherits Window {
     in property <image> picture;
     in property <length> cursor-x;
     in property <length> cursor-y;
-    in property <length> cell-width;
-    in property <length> cell-height;
+    in property <length> cursor-width;
+    in property <length> cursor-height;
+    in property <bool> cursor-shown;
 
     callback key-typed(text: string, control: bool, alt: bool);
     callback resized();
@@ -30,8 +31,9 @@ export component AppWindow inherits Window {
     Rectangle {
         x: root.cursor-x;
         y: root.cursor-y;
-        width: root.cell-width;
-        height: root.cell-height;
+        width: root.cursor-width;
+        height: root.cursor-height;
+        visible: root.cursor-shown;
         background: #cccccc80;
     }
 

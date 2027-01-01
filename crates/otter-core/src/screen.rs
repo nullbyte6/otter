@@ -1,27 +1,61 @@
-//! Grid of characters that the output of the shell draws on.
+//! Grid of cells that the output of the shell draws on.
 
-use vte::{Params, Perform};
+use unicode_width::UnicodeWidthChar;
+
+use crate::cell::Cell;
+use crate::style::{Color, Style};
 
 /// Width of the tab stops, in columns.
 const TAB_WIDTH: usize = 8;
 
+/// Lines of cells, from top to bottom.
+type Lines = Vec<Vec<Cell>>;
+
+/// How the cursor looks.
+#[derive(Clone, Copy, Default)]
+pub enum CursorShape {
+    #[default]
+    Block,
+    Underline,
+    Bar,
+}
+
 /// What the screen shows at one moment.
 pub struct Snapshot {
-    pub lines: Vec<String>,
+    pub lines: Vec<Vec<Cell>>,
     pub cursor_column: usize,
     pub cursor_row: usize,
+    pub cursor_visible: bool,
+    pub cursor_shape: CursorShape,
+    pub application_cursor_keys: bool,
+}
+
+/// Position and style of what is written next.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Cursor {
+    pub(crate) column: usize,
+    pub(crate) row: usize,
+    pub(crate) style: Style,
 }
 
 /// Visible screen of the terminal.
 ///
 /// A cursor column equal to the number of columns means that the next character wraps.
+/// The scroll region goes from `top` to `bottom`, both included.
 pub struct Screen {
-    columns: usize,
-    rows: usize,
-    cells: Vec<Vec<char>>,
-    cursor_column: usize,
-    cursor_row: usize,
-    replies: Vec<u8>,
+    pub(crate) columns: usize,
+    pub(crate) rows: usize,
+    lines: Lines,
+    main_lines: Option<Lines>,
+    pub(crate) cursor: Cursor,
+    saved_cursor: Cursor,
+    top: usize,
+    bottom: usize,
+    pub(crate) autowrap: bool,
+    pub(crate) cursor_visible: bool,
+    pub(crate) cursor_shape: CursorShape,
+    pub(crate) application_cursor_keys: bool,
+    pub(crate) replies: Vec<u8>,
 }
 
 impl Screen {
@@ -30,37 +64,45 @@ impl Screen {
         Self {
             columns,
             rows,
-            cells: vec![vec![' '; columns]; rows],
-            cursor_column: 0,
-            cursor_row: 0,
+            lines: blank_lines(columns, rows),
+            main_lines: None,
+            cursor: Cursor::default(),
+            saved_cursor: Cursor::default(),
+            top: 0,
+            bottom: rows - 1,
+            autowrap: true,
+            cursor_visible: true,
+            cursor_shape: CursorShape::default(),
+            application_cursor_keys: false,
             replies: Vec::new(),
         }
     }
 
     /// Changes the size, keeping the line of the cursor visible.
     pub fn resize(&mut self, columns: usize, rows: usize) {
-        let dropped: usize = (self.cursor_row + 1).saturating_sub(rows);
-        self.cells.drain(..dropped);
-        self.cells.resize(rows, Vec::new());
-        for line in &mut self.cells {
-            line.resize(columns, ' ');
+        let dropped: usize = (self.cursor.row + 1).saturating_sub(rows);
+        self.lines.drain(..dropped);
+        resize_lines(&mut self.lines, columns, rows);
+        if let Some(main_lines) = &mut self.main_lines {
+            resize_lines(main_lines, columns, rows);
         }
         self.columns = columns;
         self.rows = rows;
-        self.cursor_row -= dropped;
-        self.cursor_column = self.cursor_column.min(columns - 1);
+        self.top = 0;
+        self.bottom = rows - 1;
+        self.cursor.row -= dropped;
+        self.cursor.column = self.cursor.column.min(columns - 1);
     }
 
-    /// Copies the text and the cursor position.
+    /// Copies the cells and the state of the cursor.
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
-            lines: self
-                .cells
-                .iter()
-                .map(|line: &Vec<char>| line.iter().collect())
-                .collect(),
-            cursor_column: self.cursor_column.min(self.columns - 1),
-            cursor_row: self.cursor_row,
+            lines: self.lines.clone(),
+            cursor_column: self.cursor.column.min(self.columns - 1),
+            cursor_row: self.cursor.row,
+            cursor_visible: self.cursor_visible,
+            cursor_shape: self.cursor_shape,
+            application_cursor_keys: self.application_cursor_keys,
         }
     }
 
@@ -69,66 +111,168 @@ impl Screen {
         std::mem::take(&mut self.replies)
     }
 
+    /// Writes a character at the cursor.
+    pub(crate) fn write(&mut self, character: char) {
+        let width: usize = character.width().unwrap_or(0);
+        if width == 0
+            || self
+                .previous_cell()
+                .is_some_and(|cell: &mut Cell| cell.waits_for_joined())
+        {
+            if let Some(cell) = self.previous_cell() {
+                cell.marks.push(character);
+            }
+            return;
+        }
+        if self.cursor.column + width > self.columns {
+            if self.autowrap {
+                self.cursor.column = 0;
+                self.line_feed();
+            } else {
+                self.cursor.column = self.columns.saturating_sub(width);
+            }
+        }
+        self.put(character, width.min(self.columns));
+    }
+
+    /// Places a character that fits in the current line.
+    fn put(&mut self, character: char, width: usize) {
+        let column: usize = self.cursor.column;
+        let row: usize = self.cursor.row;
+        self.split_wide(row, column);
+        self.split_wide(row, column + width);
+        let style: Style = self.cursor.style;
+        self.lines[row][column] = Cell::new(character, style, width as u8);
+        if width == 2 {
+            self.lines[row][column + 1] = Cell::new(' ', style, 0);
+        }
+        self.cursor.column += width;
+    }
+
+    /// Empties the wide character that a change starting at `column` would cut in half.
+    fn split_wide(&mut self, row: usize, column: usize) {
+        let line: &mut Vec<Cell> = &mut self.lines[row];
+        if column > 0 && column < line.len() && line[column].width == 0 {
+            line[column - 1] = Cell::blank(line[column - 1].style.background);
+            line[column] = Cell::blank(line[column].style.background);
+        }
+    }
+
+    /// The cell of the character written last in this line.
+    fn previous_cell(&mut self) -> Option<&mut Cell> {
+        let line: &mut Vec<Cell> = &mut self.lines[self.cursor.row];
+        let mut column: usize = self.cursor.column.checked_sub(1)?;
+        if line[column].width == 0 {
+            column = column.checked_sub(1)?;
+        }
+        line.get_mut(column)
+    }
+
     /// Moves the cursor, without leaving the screen.
-    fn move_to(&mut self, column: usize, row: usize) {
-        self.cursor_column = column.min(self.columns - 1);
-        self.cursor_row = row.min(self.rows - 1);
+    pub(crate) fn move_to(&mut self, column: usize, row: usize) {
+        self.cursor.column = column.min(self.columns - 1);
+        self.cursor.row = row.min(self.rows - 1);
     }
 
-    /// Moves the cursor one line down, scrolling at the bottom.
-    fn line_feed(&mut self) {
-        if self.cursor_row + 1 < self.rows {
-            self.cursor_row += 1;
+    /// Moves the cursor to the next tab stop.
+    pub(crate) fn tab(&mut self) {
+        let next: usize = (self.cursor.column / TAB_WIDTH + 1) * TAB_WIDTH;
+        self.move_to(next, self.cursor.row);
+    }
+
+    /// Moves the cursor one line down, scrolling at the bottom of the region.
+    pub(crate) fn line_feed(&mut self) {
+        if self.cursor.row == self.bottom {
+            self.scroll_up(self.top, 1);
+        } else if self.cursor.row + 1 < self.rows {
+            self.cursor.row += 1;
+        }
+    }
+
+    /// Moves the cursor one line up, scrolling at the top of the region.
+    pub(crate) fn reverse_line_feed(&mut self) {
+        if self.cursor.row == self.top {
+            self.scroll_down(self.top, 1);
         } else {
-            self.delete_lines(0, 1);
+            self.cursor.row = self.cursor.row.saturating_sub(1);
         }
     }
 
-    /// Moves the cursor one line up, scrolling at the top.
-    fn reverse_line_feed(&mut self) {
-        if self.cursor_row > 0 {
-            self.cursor_row -= 1;
+    /// Scrolls the whole region.
+    pub(crate) fn scroll(&mut self, count: usize, upwards: bool) {
+        if upwards {
+            self.scroll_up(self.top, count);
         } else {
-            self.insert_lines(0, 1);
+            self.scroll_down(self.top, count);
         }
     }
 
-    /// Removes lines starting at `row`, adding empty ones at the bottom.
-    fn delete_lines(&mut self, row: usize, count: usize) {
-        let count: usize = count.min(self.rows - row);
-        self.cells.drain(row..row + count);
-        self.cells.resize(self.rows, vec![' '; self.columns]);
+    /// Removes lines at `start`, adding empty ones at the bottom of the region.
+    fn scroll_up(&mut self, start: usize, count: usize) {
+        let blank: Vec<Cell> = self.blank_line();
+        let region: &mut [Vec<Cell>] = &mut self.lines[start..=self.bottom];
+        let count: usize = count.min(region.len());
+        region.rotate_left(count);
+        let kept: usize = region.len() - count;
+        region[kept..].fill(blank);
     }
 
-    /// Adds empty lines at `row`, dropping the ones that leave the bottom.
-    fn insert_lines(&mut self, row: usize, count: usize) {
-        for _ in 0..count.min(self.rows - row) {
-            self.cells.insert(row, vec![' '; self.columns]);
+    /// Adds empty lines at `start`, dropping the ones that leave the region.
+    fn scroll_down(&mut self, start: usize, count: usize) {
+        let blank: Vec<Cell> = self.blank_line();
+        let region: &mut [Vec<Cell>] = &mut self.lines[start..=self.bottom];
+        let count: usize = count.min(region.len());
+        region.rotate_right(count);
+        region[..count].fill(blank);
+    }
+
+    /// Removes or adds lines at the cursor, when it is inside the scroll region.
+    pub(crate) fn shift_lines(&mut self, count: usize, delete: bool) {
+        if self.cursor.row < self.top || self.cursor.row > self.bottom {
+            return;
         }
-        self.cells.truncate(self.rows);
+        if delete {
+            self.scroll_up(self.cursor.row, count);
+        } else {
+            self.scroll_down(self.cursor.row, count);
+        }
+    }
+
+    /// Limits scrolling to some lines and moves the cursor home.
+    pub(crate) fn set_scroll_region(&mut self, top: usize, bottom: usize) {
+        let bottom: usize = bottom.min(self.rows - 1);
+        if top < bottom {
+            self.top = top;
+            self.bottom = bottom;
+            self.move_to(0, 0);
+        }
     }
 
     /// Empties the columns of a line between `start` and `end`.
-    fn erase(&mut self, row: usize, start: usize, end: usize) {
+    pub(crate) fn erase(&mut self, row: usize, start: usize, end: usize) {
         let end: usize = end.min(self.columns);
-        self.cells[row][start.min(end)..end].fill(' ');
+        let start: usize = start.min(end);
+        self.split_wide(row, start);
+        self.split_wide(row, end);
+        let blank: Cell = Cell::blank(self.cursor.style.background);
+        self.lines[row][start..end].fill(blank);
     }
 
     /// Erases part of the current line: after, before or all of it.
-    fn erase_in_line(&mut self, mode: usize) {
-        let column: usize = self.cursor_column.min(self.columns - 1);
+    pub(crate) fn erase_in_line(&mut self, mode: usize) {
+        let column: usize = self.cursor.column.min(self.columns - 1);
         match mode {
-            0 => self.erase(self.cursor_row, column, self.columns),
-            1 => self.erase(self.cursor_row, 0, column + 1),
-            _ => self.erase(self.cursor_row, 0, self.columns),
+            0 => self.erase(self.cursor.row, column, self.columns),
+            1 => self.erase(self.cursor.row, 0, column + 1),
+            _ => self.erase(self.cursor.row, 0, self.columns),
         }
     }
 
     /// Erases part of the screen: after, before or all of it.
-    fn erase_in_screen(&mut self, mode: usize) {
+    pub(crate) fn erase_in_screen(&mut self, mode: usize) {
         let rows: std::ops::Range<usize> = match mode {
-            0 => self.cursor_row + 1..self.rows,
-            1 => 0..self.cursor_row,
+            0 => self.cursor.row + 1..self.rows,
+            1 => 0..self.cursor.row,
             _ => 0..self.rows,
         };
         for row in rows {
@@ -140,96 +284,87 @@ impl Screen {
     }
 
     /// Removes characters at the cursor, moving the rest of the line left.
-    fn delete_characters(&mut self, count: usize) {
-        let column: usize = self.cursor_column.min(self.columns - 1);
-        let line: &mut Vec<char> = &mut self.cells[self.cursor_row];
-        line.drain(column..(column + count).min(self.columns));
-        line.resize(self.columns, ' ');
+    pub(crate) fn delete_characters(&mut self, count: usize) {
+        let column: usize = self.cursor.column.min(self.columns - 1);
+        let end: usize = (column + count).min(self.columns);
+        self.split_wide(self.cursor.row, column);
+        self.split_wide(self.cursor.row, end);
+        let blank: Cell = Cell::blank(self.cursor.style.background);
+        let line: &mut Vec<Cell> = &mut self.lines[self.cursor.row];
+        line.drain(column..end);
+        line.resize(self.columns, blank);
     }
 
     /// Adds spaces at the cursor, moving the rest of the line right.
-    fn insert_characters(&mut self, count: usize) {
-        let column: usize = self.cursor_column.min(self.columns - 1);
-        let line: &mut Vec<char> = &mut self.cells[self.cursor_row];
-        for _ in 0..count.min(self.columns - column) {
-            line.insert(column, ' ');
-        }
+    pub(crate) fn insert_characters(&mut self, count: usize) {
+        let column: usize = self.cursor.column.min(self.columns - 1);
+        let count: usize = count.min(self.columns - column);
+        self.split_wide(self.cursor.row, column);
+        self.split_wide(self.cursor.row, self.columns - count);
+        let blank: Cell = Cell::blank(self.cursor.style.background);
+        let line: &mut Vec<Cell> = &mut self.lines[self.cursor.row];
+        line.splice(column..column, std::iter::repeat_n(blank, count));
         line.truncate(self.columns);
+    }
+
+    /// Writes again the character written last.
+    pub(crate) fn repeat_previous(&mut self, count: usize) {
+        let Some(character) = self.previous_cell().map(|cell: &mut Cell| cell.character) else {
+            return;
+        };
+        for _ in 0..count.min(self.columns * self.rows) {
+            self.write(character);
+        }
+    }
+
+    /// Remembers the cursor.
+    pub(crate) fn save_cursor(&mut self) {
+        self.saved_cursor = self.cursor;
+    }
+
+    /// Returns to the remembered cursor.
+    pub(crate) fn restore_cursor(&mut self) {
+        self.cursor = self.saved_cursor;
+        self.move_to(self.cursor.column, self.cursor.row);
+    }
+
+    /// Switches to the empty screen that full screen programs use.
+    pub(crate) fn enter_alternate(&mut self) {
+        if self.main_lines.is_none() {
+            let empty: Lines = blank_lines(self.columns, self.rows);
+            self.main_lines = Some(std::mem::replace(&mut self.lines, empty));
+        }
+    }
+
+    /// Returns to the screen of the shell.
+    pub(crate) fn leave_alternate(&mut self) {
+        if let Some(main_lines) = self.main_lines.take() {
+            self.lines = main_lines;
+            self.top = 0;
+            self.bottom = self.rows - 1;
+        }
+    }
+
+    /// Returns to the state of a new screen.
+    pub(crate) fn reset(&mut self) {
+        *self = Self::new(self.columns, self.rows);
+    }
+
+    /// An empty line with the current background.
+    fn blank_line(&self) -> Vec<Cell> {
+        vec![Cell::blank(self.cursor.style.background); self.columns]
     }
 }
 
-impl Perform for Screen {
-    /// Writes a character at the cursor.
-    fn print(&mut self, character: char) {
-        if self.cursor_column >= self.columns {
-            self.cursor_column = 0;
-            self.line_feed();
-        }
-        self.cells[self.cursor_row][self.cursor_column] = character;
-        self.cursor_column += 1;
-    }
+/// Empty lines with the default colors.
+fn blank_lines(columns: usize, rows: usize) -> Lines {
+    vec![vec![Cell::blank(Color::Default); columns]; rows]
+}
 
-    /// Follows a control character.
-    fn execute(&mut self, byte: u8) {
-        match byte {
-            b'\r' => self.cursor_column = 0,
-            b'\n' => self.line_feed(),
-            0x08 => {
-                self.move_to(self.cursor_column.saturating_sub(1), self.cursor_row);
-            }
-            b'\t' => {
-                let next: usize = (self.cursor_column / TAB_WIDTH + 1) * TAB_WIDTH;
-                self.move_to(next, self.cursor_row);
-            }
-            _ => {}
-        }
-    }
-
-    /// Follows a control sequence. Colors and private modes are ignored for now.
-    fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], _: bool, action: char) {
-        if !intermediates.is_empty() {
-            return;
-        }
-        let values: Vec<usize> = params
-            .iter()
-            .map(|param: &[u16]| usize::from(param[0]))
-            .collect();
-        let mode: usize = values.first().copied().unwrap_or(0);
-        let count: usize = mode.max(1);
-        let column: usize = self.cursor_column;
-        let row: usize = self.cursor_row;
-        match action {
-            'A' => self.move_to(column, row.saturating_sub(count)),
-            'B' => self.move_to(column, row + count),
-            'C' => self.move_to(column + count, row),
-            'D' => self.move_to(column.saturating_sub(count), row),
-            'G' => self.move_to(count - 1, row),
-            'd' => self.move_to(column, count - 1),
-            'H' | 'f' => {
-                let target: usize = values.get(1).copied().unwrap_or(0).max(1);
-                self.move_to(target - 1, count - 1);
-            }
-            'J' => self.erase_in_screen(mode),
-            'K' => self.erase_in_line(mode),
-            'X' => self.erase(row, column, column + count),
-            'P' => self.delete_characters(count),
-            '@' => self.insert_characters(count),
-            'L' => self.insert_lines(row, count),
-            'M' => self.delete_lines(row, count),
-            'n' if mode == 6 => {
-                let report: String =
-                    format!("\x1b[{};{}R", row + 1, column.min(self.columns - 1) + 1);
-                self.replies.extend(report.into_bytes());
-            }
-            'c' => self.replies.extend(b"\x1b[?1;0c"),
-            _ => {}
-        }
-    }
-
-    /// Follows an escape sequence.
-    fn esc_dispatch(&mut self, intermediates: &[u8], _: bool, byte: u8) {
-        if intermediates.is_empty() && byte == b'M' {
-            self.reverse_line_feed();
-        }
+/// Cuts or extends lines to a size.
+fn resize_lines(lines: &mut Lines, columns: usize, rows: usize) {
+    lines.resize(rows, Vec::new());
+    for line in lines {
+        line.resize(columns, Cell::blank(Color::Default));
     }
 }

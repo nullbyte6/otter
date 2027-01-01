@@ -3340,6 +3340,7 @@ name = "otter-core"
 version = "27.1.0"
 dependencies = [
  "portable-pty",
+ "unicode-width",
  "vte",
 ]
 

@@ -2,7 +2,10 @@
 
 #![windows_subsystem = "windows"]
 
+mod colors;
 mod keyboard;
+mod layout;
+mod quads;
 mod renderer;
 
 use std::cell::RefCell;
@@ -10,8 +13,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use otter_core::{Session, Snapshot};
-use renderer::{CellSize, Renderer};
+use layout::CellSize;
+use otter_core::{CursorShape, Session, Snapshot};
+use renderer::Renderer;
 use slint::wgpu_30::WGPUConfiguration;
 use slint::{ComponentHandle, GraphicsAPI, RenderingState, SharedString, Weak};
 
@@ -154,10 +158,26 @@ fn draw(window: &AppWindow, terminal: &mut Terminal) {
         Ok(picture) => window.set_picture(picture),
         Err(error) => eprintln!("Otter could not draw: {error}"),
     }
-    window.set_cell_width(cell.width);
-    window.set_cell_height(cell.height);
-    window.set_cursor_x(snapshot.cursor_column as f32 * cell.width);
-    window.set_cursor_y(snapshot.cursor_row as f32 * cell.height);
+    show_cursor(window, &snapshot, cell);
+}
+
+/// Places the cursor over its cell with its shape.
+fn show_cursor(window: &AppWindow, snapshot: &Snapshot, cell: CellSize) {
+    let column: usize = snapshot.cursor_column;
+    let row: usize = snapshot.cursor_row;
+    let columns: f32 = f32::from(snapshot.lines[row][column].width.max(1));
+    let left: f32 = column as f32 * cell.width;
+    let top: f32 = row as f32 * cell.height;
+    let (top, width, height): (f32, f32, f32) = match snapshot.cursor_shape {
+        CursorShape::Block => (top, columns * cell.width, cell.height),
+        CursorShape::Underline => (top + cell.height - 2.0, columns * cell.width, 2.0),
+        CursorShape::Bar => (top, 2.0, cell.height),
+    };
+    window.set_cursor_shown(snapshot.cursor_visible);
+    window.set_cursor_x(left);
+    window.set_cursor_y(top);
+    window.set_cursor_width(width);
+    window.set_cursor_height(height);
 }
 
 /// Resizes the shell when the number of cells that fit changes.
