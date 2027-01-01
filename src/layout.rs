@@ -41,7 +41,7 @@ pub fn pieces(lines: &[Vec<Cell>], scheme: &Scheme) -> Vec<Piece> {
             if cell.width == 0 {
                 continue;
             }
-            let plain: bool = cell.character.is_ascii() && cell.marks.is_empty();
+            let plain: bool = cell.character.is_ascii() && cell.marks().is_empty();
             if open && plain && extends(pieces.last(), cell, scheme) {
                 if let Some(piece) = pieces.last_mut() {
                     piece.glyphs.text.push(cell.character);
@@ -70,7 +70,7 @@ fn extends(piece: Option<&Piece>, cell: &Cell, scheme: &Scheme) -> bool {
 /// A piece that starts with a cell.
 fn piece(cell: &Cell, column: usize, row: usize, scheme: &Scheme) -> Piece {
     let mut text: String = cell.character.to_string();
-    text.push_str(&cell.marks);
+    text.push_str(cell.marks());
     Piece {
         glyphs: Glyphs {
             text,

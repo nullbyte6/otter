@@ -2,6 +2,7 @@
 
 use crate::cell::Cell;
 use crate::screen::{Screen, Snapshot};
+use crate::style::Color;
 
 /// A cell, by the number of its line and its column.
 ///
@@ -19,7 +20,14 @@ impl Screen {
         let indices: Vec<usize> = self.visible_indices();
         let mut lines: Vec<Vec<Cell>> = indices
             .iter()
-            .filter_map(|index: &usize| self.line(*index).cloned())
+            .filter_map(|index: &usize| self.line(*index))
+            .map(|line: &Vec<Cell>| {
+                let mut whole: Vec<Cell> = line.clone();
+                if whole.len() < self.columns {
+                    whole.resize(self.columns, Cell::blank(Color::Default));
+                }
+                whole
+            })
             .collect();
         let numbers: Vec<usize> = indices
             .iter()
@@ -160,6 +168,6 @@ fn rows_where(numbers: &[usize], wanted: impl Fn(usize) -> bool) -> Vec<usize> {
 fn append_cells(text: &mut String, cells: &[Cell]) {
     for cell in cells.iter().filter(|cell: &&Cell| cell.width > 0) {
         text.push(cell.character);
-        text.push_str(&cell.marks);
+        text.push_str(cell.marks());
     }
 }

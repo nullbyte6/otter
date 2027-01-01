@@ -24,12 +24,15 @@ impl Perform for Screen {
 
     /// Follows a control sequence.
     fn csi_dispatch(&mut self, params: &Params, intermediates: &[u8], _: bool, action: char) {
+        if intermediates.is_empty() && action == 'm' {
+            self.cursor.style.apply(params.iter());
+            return;
+        }
         let values: Vec<usize> = params
             .iter()
             .map(|param: &[u16]| usize::from(param[0]))
             .collect();
         match (intermediates, action) {
-            ([], 'm') => self.cursor.style.apply(params.iter()),
             ([], _) => self.standard_sequence(&values, action),
             ([b'?'], 'h' | 'l') => {
                 for mode in values {

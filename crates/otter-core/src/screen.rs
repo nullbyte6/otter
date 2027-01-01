@@ -113,14 +113,14 @@ impl Screen {
             Some(main_lines) => {
                 let main_dropped: usize = (self.saved_cursor.row + 1).saturating_sub(rows);
                 for line in main_lines.drain(..main_dropped) {
-                    self.history.push(line);
+                    self.history.push(&line);
                 }
                 resize_lines(main_lines, columns, rows);
                 self.lines.drain(..dropped);
             }
             None => {
                 for line in self.lines.drain(..dropped) {
-                    self.history.push(line);
+                    self.history.push(&line);
                 }
             }
         }
@@ -146,14 +146,17 @@ impl Screen {
 
     /// Writes a character at the cursor.
     pub(crate) fn write(&mut self, character: char) {
-        let width: usize = character.width().unwrap_or(0);
+        let width: usize = match character {
+            ' '..='~' => 1,
+            _ => character.width().unwrap_or(0),
+        };
         if width == 0
             || self
                 .previous_cell()
                 .is_some_and(|cell: &mut Cell| cell.waits_for_joined())
         {
             if let Some(cell) = self.previous_cell() {
-                cell.marks.push(character);
+                cell.add_mark(character);
             }
             return;
         }
@@ -250,7 +253,7 @@ impl Screen {
             return;
         }
         for line in self.lines.iter().take(count.min(self.bottom + 1)) {
-            self.history.push(line.clone());
+            self.history.push(line);
             if self.view_offset > 0 {
                 self.view_offset = (self.view_offset + 1).min(self.history.len());
             }
@@ -264,21 +267,25 @@ impl Screen {
 
     /// Removes lines at `start`, adding empty ones at the bottom of the region.
     fn scroll_up(&mut self, start: usize, count: usize) {
-        let blank: Vec<Cell> = self.blank_line();
+        let blank: Cell = Cell::blank(self.cursor.style.background);
         let region: &mut [Vec<Cell>] = &mut self.lines[start..=self.bottom];
         let count: usize = count.min(region.len());
         region.rotate_left(count);
         let kept: usize = region.len() - count;
-        region[kept..].fill(blank);
+        for line in &mut region[kept..] {
+            line.fill(blank.clone());
+        }
     }
 
     /// Adds empty lines at `start`, dropping the ones that leave the region.
     fn scroll_down(&mut self, start: usize, count: usize) {
-        let blank: Vec<Cell> = self.blank_line();
+        let blank: Cell = Cell::blank(self.cursor.style.background);
         let region: &mut [Vec<Cell>] = &mut self.lines[start..=self.bottom];
         let count: usize = count.min(region.len());
         region.rotate_right(count);
-        region[..count].fill(blank);
+        for line in &mut region[..count] {
+            line.fill(blank.clone());
+        }
     }
 
     /// Removes or adds lines at the cursor, when it is inside the scroll region.
@@ -407,11 +414,6 @@ impl Screen {
         history.clear();
         *self = Self::new(self.columns, self.rows);
         self.history = history;
-    }
-
-    /// An empty line with the current background.
-    fn blank_line(&self) -> Vec<Cell> {
-        vec![Cell::blank(self.cursor.style.background); self.columns]
     }
 }
 

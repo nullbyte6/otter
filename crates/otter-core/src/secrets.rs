@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use regex::{Captures, Regex};
+use regex::{Captures, Regex, RegexSet};
 
 use crate::cell::Cell;
 use crate::screen::Screen;
@@ -38,8 +38,17 @@ static SHAPES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         .collect()
 });
 
+/// All the shapes at once, to tell quickly that a text holds no secret.
+static ANY_SHAPE: LazyLock<Option<RegexSet>> = LazyLock::new(|| RegexSet::new(PATTERNS).ok());
+
 /// The parts of a text that are secrets, as ranges of bytes in order and apart.
 fn find_secrets(text: &str) -> Vec<Range<usize>> {
+    if ANY_SHAPE
+        .as_ref()
+        .is_some_and(|shapes: &RegexSet| !shapes.is_match(text))
+    {
+        return Vec::new();
+    }
     let mut found: Vec<Range<usize>> = SHAPES
         .iter()
         .flat_map(|shape: &Regex| shape.captures_iter(text))
@@ -93,7 +102,7 @@ impl Screen {
                     .and_then(|line: &mut Vec<Cell>| line.get_mut(position.column))
                 {
                     cell.character = MASK;
-                    cell.marks.clear();
+                    cell.clear_marks();
                 }
             }
         }
@@ -121,27 +130,18 @@ impl Screen {
     /// The cells of each secret of some lines, given by their indexes.
     fn secrets(&self, from: usize, to: usize) -> Vec<Vec<Position>> {
         let mut text: String = String::new();
-        let mut cells: Vec<(usize, Position)> = Vec::new();
-        for index in from.saturating_sub(LOOKBACK)..to {
-            let Some(line) = self.line(index) else {
-                continue;
-            };
-            let number: usize = self.history.first_number() + index;
-            for (column, cell) in line.iter().enumerate().filter(|(_, cell)| cell.width > 0) {
-                cells.push((
-                    text.len(),
-                    Position {
-                        line: number,
-                        column,
-                    },
-                ));
-                text.push(cell.character);
-            }
-            if !line.last().is_some_and(|cell: &Cell| cell.wraps) {
-                text.push('\n');
-            }
+        self.read_lines(from, to, |character: char, _| text.push(character));
+        let found: Vec<Range<usize>> = find_secrets(&text);
+        if found.is_empty() {
+            return Vec::new();
         }
-        find_secrets(&text)
+        let mut cells: Vec<(usize, Position)> = Vec::new();
+        let mut offset: usize = 0;
+        self.read_lines(from, to, |character: char, position: Option<Position>| {
+            cells.extend(position.map(|position: Position| (offset, position)));
+            offset += character.len_utf8();
+        });
+        found
             .into_iter()
             .map(|range: Range<usize>| {
                 cells
@@ -151,5 +151,26 @@ impl Screen {
                     .collect()
             })
             .collect()
+    }
+
+    /// Gives the characters of some lines and of those before them, each with its cell, and
+    /// a new line, without one, where a line does not continue in the next.
+    fn read_lines(&self, from: usize, to: usize, mut read: impl FnMut(char, Option<Position>)) {
+        for index in from.saturating_sub(LOOKBACK)..to {
+            let Some(line) = self.line(index) else {
+                continue;
+            };
+            let number: usize = self.history.first_number() + index;
+            for (column, cell) in line.iter().enumerate().filter(|(_, cell)| cell.width > 0) {
+                let position: Position = Position {
+                    line: number,
+                    column,
+                };
+                read(cell.character, Some(position));
+            }
+            if !line.last().is_some_and(|cell: &Cell| cell.wraps) {
+                read('\n', None);
+            }
+        }
     }
 }

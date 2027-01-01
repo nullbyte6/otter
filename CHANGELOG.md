@@ -2,6 +2,8 @@
 
 ## v27.01 - 2027-01-01
 
+- Update the handling of output, which is now much faster and keeps the history in less
+  memory.
 - Fix the panels losing the keyboard when a key was released while they slid into view.
 - Add Alt with a letter for the buttons of the history, shown while Alt is held.
 - Update the arrangement of the toolbar, which now takes holding Control for two seconds.

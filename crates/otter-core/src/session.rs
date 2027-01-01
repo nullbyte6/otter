@@ -15,7 +15,7 @@ use crate::screen::{Screen, Snapshot};
 use crate::view::Position;
 
 /// Bytes read from the shell at once.
-const READ_SIZE: usize = 4096;
+const READ_SIZE: usize = 64 * 1024;
 
 /// Failure while starting or resizing a session.
 type Failure = Box<dyn std::error::Error + Send + Sync>;
@@ -255,7 +255,7 @@ fn read_output(
     on_change: impl Fn(),
 ) {
     let mut parser: Parser = Parser::new();
-    let mut buffer: [u8; READ_SIZE] = [0; READ_SIZE];
+    let mut buffer: Vec<u8> = vec![0; READ_SIZE];
     loop {
         let length: usize = match reader.read(&mut buffer) {
             Ok(0) | Err(_) => return,

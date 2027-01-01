@@ -311,7 +311,7 @@ impl Screen {
         let cells: &Vec<Cell> = self.line(line.checked_sub(self.history.first_number())?)?;
         let free: bool = cells
             .iter()
-            .skip(cells.len().saturating_sub(DURATION_COLUMNS))
+            .skip(self.columns.saturating_sub(DURATION_COLUMNS))
             .all(|cell: &Cell| cell.character == ' ');
         free.then_some(duration)
     }

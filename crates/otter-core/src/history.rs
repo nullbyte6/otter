@@ -15,9 +15,13 @@ pub(crate) struct History {
 }
 
 impl History {
-    /// Adds a line below the others.
-    pub(crate) fn push(&mut self, line: Vec<Cell>) {
-        self.lines.push_back(line);
+    /// Adds a line below the others, without the cells at its end that were never written.
+    pub(crate) fn push(&mut self, line: &[Cell]) {
+        let used: usize = line
+            .iter()
+            .rposition(|cell: &Cell| !cell.is_untouched())
+            .map_or(0, |last: usize| last + 1);
+        self.lines.push_back(line[..used].to_vec());
         if self.lines.len() > LIMIT {
             self.lines.pop_front();
             self.discarded += 1;
