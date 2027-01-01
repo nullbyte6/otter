@@ -2,6 +2,7 @@
 
 use unicode_width::UnicodeWidthChar;
 
+use crate::block::Block;
 use crate::cell::Cell;
 use crate::history::History;
 use crate::style::{Color, Style};
@@ -29,6 +30,7 @@ pub struct Snapshot {
     pub cursor_row: usize,
     pub cursor_visible: bool,
     pub cursor_shape: CursorShape,
+    pub failed_rows: Vec<usize>,
 }
 
 /// Position and style of what is written next.
@@ -48,6 +50,7 @@ pub struct Screen {
     pub(crate) rows: usize,
     pub(crate) lines: Lines,
     pub(crate) history: History,
+    pub(crate) blocks: Vec<Block>,
     pub(crate) view_offset: usize,
     main_lines: Option<Lines>,
     pub(crate) cursor: Cursor,
@@ -71,6 +74,7 @@ impl Screen {
             rows,
             lines: blank_lines(columns, rows),
             history: History::default(),
+            blocks: Vec::new(),
             view_offset: 0,
             main_lines: None,
             cursor: Cursor::default(),

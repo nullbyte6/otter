@@ -118,6 +118,8 @@ export component AppWindow inherits Window {
     in-out property <bool> paste-open;
     in property <string> paste-preview;
     in property <int> paste-lines;
+    in property <[length]> failed-rows;
+    in property <length> row-height;
 
     callback paste-answered(accepted: bool);
     callback search-edited(query: string);
@@ -325,6 +327,14 @@ export component AppWindow inherits Window {
                 animate x, y { duration: Look.animations ? 70ms : 0ms; easing: ease-out; }
                 animate width, height, opacity { duration: Look.quick; }
             }
+        }
+
+        for top in root.failed-rows: Rectangle {
+            x: max(0px, root.margin - 6px);
+            y: root.margin + top;
+            width: 3px;
+            height: root.row-height;
+            background: #e5534b;
         }
 
         mouse := TouchArea {

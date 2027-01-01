@@ -1,5 +1,6 @@
 //! Terminal core of Otter: runs a shell and keeps what its screen shows, without any interface.
 
+mod block;
 mod cell;
 mod history;
 mod perform;

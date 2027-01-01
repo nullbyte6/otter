@@ -137,6 +137,16 @@ impl Session {
         lock(&self.screen).reveal(line);
     }
 
+    /// Moves the view to the previous prompt, or to the next one when `forwards`.
+    pub fn jump_to_prompt(&self, forwards: bool) {
+        lock(&self.screen).jump_to_prompt(forwards);
+    }
+
+    /// What the last command that ended wrote, if the shell marks its commands.
+    pub fn last_output(&self) -> Option<String> {
+        lock(&self.screen).last_output()
+    }
+
     /// Title that the running program gave, empty when it gave none.
     pub fn title(&self) -> String {
         lock(&self.screen).title.clone()

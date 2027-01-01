@@ -48,10 +48,12 @@ impl Perform for Screen {
         }
     }
 
-    /// Keeps the title that the program gives to its window.
+    /// Keeps the title that the program gives to its window and the marks of its commands.
     fn osc_dispatch(&mut self, params: &[&[u8]], _: bool) {
-        if let [b"0" | b"2", title, ..] = params {
-            self.title = String::from_utf8_lossy(title).into_owned();
+        match params {
+            [b"0" | b"2", title, ..] => self.title = String::from_utf8_lossy(title).into_owned(),
+            [b"133", letter, rest @ ..] => self.mark(letter, rest.first().copied()),
+            _ => {}
         }
     }
 

@@ -27,6 +27,9 @@ impl Screen {
             cursor_row: cursor_row.min(self.rows - 1),
             cursor_visible: self.cursor_visible && cursor_row < self.rows,
             cursor_shape: self.cursor_shape,
+            failed_rows: (0..self.rows)
+                .filter(|row: &usize| self.has_failed(self.history.first_number() + first + row))
+                .collect(),
         }
     }
 

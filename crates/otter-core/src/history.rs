@@ -40,6 +40,11 @@ impl History {
         self.discarded
     }
 
+    /// Whether the line with a number is still kept or on the screen.
+    pub(crate) fn holds(&self, number: usize) -> bool {
+        number >= self.discarded
+    }
+
     /// A kept line, counted from the oldest.
     pub(crate) fn get(&self, index: usize) -> Option<&Vec<Cell>> {
         self.lines.get(index)

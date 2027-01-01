@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use winreg::RegKey;
 use winreg::enums::HKEY_CURRENT_USER;
 
+use crate::shell_integration;
+
 /// Registry key that lists the distributions of WSL.
 const WSL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Lxss";
 
@@ -26,7 +28,11 @@ pub fn detect() -> Vec<Profile> {
         profiles.push(Profile {
             name: "pwsh".to_string(),
             program: "pwsh.exe".to_string(),
-            arguments: Vec::new(),
+            arguments: vec![
+                "-NoExit".to_string(),
+                "-Command".to_string(),
+                shell_integration::POWERSHELL.to_string(),
+            ],
         });
     }
     profiles.push(Profile {

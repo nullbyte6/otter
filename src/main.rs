@@ -15,6 +15,7 @@ mod renderer;
 mod search;
 mod selection;
 mod settings;
+mod shell_integration;
 mod tabs;
 mod update;
 

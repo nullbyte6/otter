@@ -291,6 +291,7 @@ impl Terminal {
             Err(error) => eprintln!("Otter could not draw: {error}"),
         }
         show_cursor(window, &snapshot, self.renderer.cell());
+        show_failures(window, &snapshot, self.renderer.cell());
     }
 
     /// Runs a shortcut of the terminal.
@@ -313,6 +314,30 @@ impl Terminal {
             Command::NextTab => self.step_tab(1),
             Command::PreviousTab => self.step_tab(-1),
             Command::Search => self.open_search(),
+            Command::PreviousPrompt => self.jump_to_prompt(false),
+            Command::NextPrompt => self.jump_to_prompt(true),
+            Command::CopyOutput => self.copy_output(),
+        }
+    }
+
+    /// Moves the view to the previous command, or to the next one when `forwards`.
+    fn jump_to_prompt(&mut self, forwards: bool) {
+        self.pending_scroll = 0;
+        if let Some(tab) = self.tabs.get(self.active) {
+            tab.session.jump_to_prompt(forwards);
+        }
+    }
+
+    /// Puts what the last command wrote in the clipboard.
+    fn copy_output(&self) {
+        let output: Option<String> = self
+            .tabs
+            .get(self.active)
+            .and_then(|tab: &Tab| tab.session.last_output());
+        if let Some(text) = output
+            && let Err(error) = write_clipboard(text)
+        {
+            eprintln!("Otter could not copy: {error}");
         }
     }
 
@@ -515,6 +540,17 @@ pub fn request_refresh(window: &Weak<AppWindow>, pending: &AtomicBool) {
 fn write_clipboard(text: String) -> Result<(), Box<dyn Error>> {
     Clipboard::new()?.set_text(text)?;
     Ok(())
+}
+
+/// Marks the rows of the commands that failed, beside the terminal.
+fn show_failures(window: &AppWindow, snapshot: &Snapshot, cell: CellSize) {
+    let tops: Vec<f32> = snapshot
+        .failed_rows
+        .iter()
+        .map(|row: &usize| *row as f32 * cell.height)
+        .collect();
+    window.set_failed_rows(ModelRc::new(VecModel::from(tops)));
+    window.set_row_height(cell.height);
 }
 
 /// Places the cursor over its cell with its shape.
