@@ -38,7 +38,31 @@ export struct SettingsView {
     hide-secrets: bool,
 }
 
-/// The settings, one below another.
+/// A setting of the panel, outlined while the keyboard is on it.
+component Row inherits Rectangle {
+    in property <bool> focused;
+
+    callback revealed(top: length, height: length);
+
+    border-radius: 10px * Look.roundness;
+    border-width: root.focused ? 1px : 0px;
+    border-color: Look.accent;
+    background: root.focused ? Look.text.with-alpha(0.06) : transparent;
+
+    changed focused => {
+        if (self.focused) {
+            root.revealed(self.absolute-position.y, self.height);
+        }
+    }
+
+    VerticalLayout {
+        padding: 4px;
+
+        @children
+    }
+}
+
+/// The settings, one below another. The arrows move between them and change them.
 export component SettingsPanel inherits Rectangle {
     in property <SettingsView> values;
     in property <[color]> accents;
@@ -53,6 +77,85 @@ export component SettingsPanel inherits Rectangle {
     callback changed(setting: Setting, value: int);
     callback folder-requested(profile: int);
     callback folder-reset(profile: int);
+    callback shortcut(text: string, control: bool, alt: bool, shift: bool);
+    callback closed();
+
+    property <int> current;
+
+    /// Puts the keyboard on the first setting.
+    public function take-keyboard() {
+        root.current = 0;
+        flick.content-y = 0px;
+        keys.focus();
+    }
+
+    /// Scrolls so that a setting, given where it is in the window, can be seen.
+    function reveal(top: length, height: length) {
+        if (top < flick.absolute-position.y) {
+            flick.content-y += flick.absolute-position.y - top + 8px;
+        } else if (top + height > flick.absolute-position.y + flick.height) {
+            flick.content-y -= top + height - flick.absolute-position.y - flick.height + 8px;
+        }
+        flick.content-y = min(0px, flick.content-y);
+    }
+
+    /// A value moved some places and kept between its limits.
+    pure function moved(value: int, places: int, minimum: int, maximum: int) -> int {
+        return clamp(value + places, minimum, maximum);
+    }
+
+    /// Moves the setting under the keyboard one place back or forwards.
+    function change(places: int) {
+        if (root.current == 0) {
+            root.changed(Setting.appearance, root.moved(root.values.appearance, places, 1, 5));
+        } else if (root.current == 1) {
+            root.changed(Setting.interface-font,
+                root.moved(root.values.interface-font, places, 0, root.interface-fonts.length - 1));
+        } else if (root.current == 2) {
+            root.changed(Setting.interface-size,
+                root.moved(root.values.interface-size, places, 11, 18));
+        } else if (root.current == 3) {
+            root.changed(Setting.roundness,
+                root.moved(root.values.roundness, places * 10, 0, 150));
+        } else if (root.current == 5) {
+            root.changed(Setting.accent,
+                root.moved(root.values.accent, places, 0, root.accents.length));
+        } else if (root.current == 6) {
+            root.changed(Setting.terminal-font,
+                root.moved(root.values.terminal-font, places, 0, root.terminal-fonts.length - 1));
+        } else if (root.current == 7) {
+            root.changed(Setting.terminal-size,
+                root.moved(root.values.terminal-size, places, 10, 28));
+        } else if (root.current == 8) {
+            root.changed(Setting.padding, root.moved(root.values.padding, places * 2, 0, 32));
+        } else if (root.current == 9) {
+            root.changed(Setting.default-profile,
+                root.moved(root.values.default-profile, places, 0, root.profiles.length - 1));
+        } else if (root.current == 10 + root.profiles.length) {
+            root.changed(Setting.save-history, places > 0 ? 1 : 0);
+        } else if (root.current == 11 + root.profiles.length) {
+            root.changed(Setting.hide-secrets, places > 0 ? 1 : 0);
+        } else if (root.current == 12 + root.profiles.length) {
+            root.changed(Setting.animations, places > 0 ? 1 : 0);
+        }
+    }
+
+    /// Does what a click on the setting under the keyboard would do.
+    function activate() {
+        if (root.current == 4) {
+            root.changed(Setting.accent, -1);
+        } else if (root.current >= 10 && root.current < 10 + root.profiles.length) {
+            root.folder-requested(root.current - 10);
+        } else if (root.current == 10 + root.profiles.length) {
+            root.changed(Setting.save-history, root.values.save-history ? 0 : 1);
+        } else if (root.current == 11 + root.profiles.length) {
+            root.changed(Setting.hide-secrets, root.values.hide-secrets ? 0 : 1);
+        } else if (root.current == 12 + root.profiles.length) {
+            root.changed(Setting.animations, Look.animations ? 0 : 1);
+        } else if (root.current == 13 + root.profiles.length) {
+            Updates.requested();
+        }
+    }
 
     width: 300px * Look.scale;
     background: Look.bar;
@@ -63,48 +166,94 @@ export component SettingsPanel inherits Rectangle {
 
     TouchArea { }
 
-    Flickable {
+    keys := FocusScope {
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.closed();
+            } else if (event.text == Key.UpArrow) {
+                root.current = max(0, root.current - 1);
+            } else if (event.text == Key.DownArrow) {
+                root.current = min(13 + root.profiles.length, root.current + 1);
+            } else if (event.text == Key.LeftArrow) {
+                root.change(-1);
+            } else if (event.text == Key.RightArrow) {
+                root.change(1);
+            } else if (event.text == Key.Return || event.text == " ") {
+                root.activate();
+            } else if ((event.text == Key.Delete || event.text == Key.Backspace)
+                    && root.current >= 10 && root.current < 10 + root.profiles.length) {
+                root.folder-reset(root.current - 10);
+            } else if (event.modifiers.control) {
+                root.shortcut(event.text, event.modifiers.control, event.modifiers.alt,
+                    event.modifiers.shift);
+            }
+            accept
+        }
+    }
+
+    flick := Flickable {
         content-height: content.preferred-height;
 
         content := VerticalLayout {
             width: parent.width;
             alignment: start;
             padding: 14px;
-            spacing: 8px;
+            spacing: 4px;
 
             Caption {
                 text: @tr("Appearance");
             }
 
-            LabeledSlider {
-                label: @tr("Theme");
-                limits: { minimum: 1, maximum: 5, step: 1 };
-                value: root.values.appearance;
-                value-text: root.appearances[self.value - 1];
-                edited(value) => { root.changed(Setting.appearance, value); }
+            Row {
+                focused: root.current == 0;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                LabeledSlider {
+                    label: @tr("Theme");
+                    limits: { minimum: 1, maximum: 5, step: 1 };
+                    value: root.values.appearance;
+                    value-text: root.appearances[self.value - 1];
+                    edited(value) => { root.changed(Setting.appearance, value); }
+                }
             }
 
-            NamedDropdown {
-                label: @tr("Font");
-                options: root.interface-fonts;
-                selected: root.values.interface-font;
-                chosen(index) => { root.changed(Setting.interface-font, index); }
+            Row {
+                focused: root.current == 1;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                NamedDropdown {
+                    label: @tr("Font");
+                    options: root.interface-fonts;
+                    selected: root.values.interface-font;
+                    chosen(index) => { root.changed(Setting.interface-font, index); }
+                }
             }
 
-            LabeledSlider {
-                label: @tr("Text size");
-                unit: " px";
-                limits: { minimum: 11, maximum: 18, step: 1 };
-                value: root.values.interface-size;
-                edited(value) => { root.changed(Setting.interface-size, value); }
+            Row {
+                focused: root.current == 2;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                LabeledSlider {
+                    label: @tr("Text size");
+                    unit: " px";
+                    limits: { minimum: 11, maximum: 18, step: 1 };
+                    value: root.values.interface-size;
+                    edited(value) => { root.changed(Setting.interface-size, value); }
+                }
             }
 
-            LabeledSlider {
-                label: @tr("Corner roundness");
-                unit: "%";
-                limits: { minimum: 0, maximum: 150, step: 10 };
-                value: root.values.roundness;
-                edited(value) => { root.changed(Setting.roundness, value); }
+            Row {
+                focused: root.current == 3;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                LabeledSlider {
+                    label: @tr("Corner roundness");
+                    unit: "%";
+                    limits: { minimum: 0, maximum: 150, step: 10 };
+                    value: root.values.roundness;
+                    edited(value) => { root.changed(Setting.roundness, value); }
+                }
             }
 
             Label {
@@ -112,29 +261,39 @@ export component SettingsPanel inherits Rectangle {
                 accessible-role: none;
             }
 
-            OptionRow {
-                label: @tr("Use the Windows accent");
-                selected: root.values.accent < 0;
-                clicked => { root.changed(Setting.accent, -1); }
+            Row {
+                focused: root.current == 4;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                OptionRow {
+                    label: @tr("Use the Windows accent");
+                    selected: root.values.accent < 0;
+                    clicked => { root.changed(Setting.accent, -1); }
+                }
             }
 
-            HorizontalLayout {
-                alignment: start;
-                spacing: 3px;
+            Row {
+                focused: root.current == 5;
+                revealed(top, height) => { root.reveal(top, height); }
 
-                for tint[index] in root.accents: Swatch {
-                    label: root.accent-names[index];
-                    tint: tint;
-                    selected: root.values.accent == index;
-                    clicked => { root.changed(Setting.accent, index); }
-                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 3px;
 
-                Swatch {
-                    label: @tr("Custom color");
-                    tint: @conic-gradient(#ff0000 0deg, #ffff00 60deg, #00ff00 120deg,
-                        #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg);
-                    selected: root.values.accent == root.accents.length;
-                    clicked => { root.changed(Setting.accent, root.accents.length); }
+                    for tint[index] in root.accents: Swatch {
+                        label: root.accent-names[index];
+                        tint: tint;
+                        selected: root.values.accent == index;
+                        clicked => { root.changed(Setting.accent, index); }
+                    }
+
+                    Swatch {
+                        label: @tr("Custom color");
+                        tint: @conic-gradient(#ff0000 0deg, #ffff00 60deg, #00ff00 120deg,
+                            #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg);
+                        selected: root.values.accent == root.accents.length;
+                        clicked => { root.changed(Setting.accent, root.accents.length); }
+                    }
                 }
             }
 
@@ -150,64 +309,90 @@ export component SettingsPanel inherits Rectangle {
                 text: @tr("Terminal");
             }
 
-            NamedDropdown {
-                label: @tr("Code font");
-                options: root.terminal-fonts;
-                selected: root.values.terminal-font;
-                chosen(index) => { root.changed(Setting.terminal-font, index); }
+            Row {
+                focused: root.current == 6;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                NamedDropdown {
+                    label: @tr("Code font");
+                    options: root.terminal-fonts;
+                    selected: root.values.terminal-font;
+                    chosen(index) => { root.changed(Setting.terminal-font, index); }
+                }
             }
 
-            LabeledSlider {
-                label: @tr("Code size");
-                unit: " px";
-                limits: { minimum: 10, maximum: 28, step: 1 };
-                value: root.values.terminal-size;
-                edited(value) => { root.changed(Setting.terminal-size, value); }
+            Row {
+                focused: root.current == 7;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                LabeledSlider {
+                    label: @tr("Code size");
+                    unit: " px";
+                    limits: { minimum: 10, maximum: 28, step: 1 };
+                    value: root.values.terminal-size;
+                    edited(value) => { root.changed(Setting.terminal-size, value); }
+                }
             }
 
-            LabeledSlider {
-                label: @tr("Padding");
-                unit: " px";
-                limits: { minimum: 0, maximum: 32, step: 2 };
-                value: root.values.padding;
-                edited(value) => { root.changed(Setting.padding, value); }
+            Row {
+                focused: root.current == 8;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                LabeledSlider {
+                    label: @tr("Padding");
+                    unit: " px";
+                    limits: { minimum: 0, maximum: 32, step: 2 };
+                    value: root.values.padding;
+                    edited(value) => { root.changed(Setting.padding, value); }
+                }
             }
 
             Caption {
                 text: @tr("Shells");
             }
 
-            NamedDropdown {
-                label: @tr("Default shell");
-                options: root.profiles;
-                selected: root.values.default-profile;
-                chosen(index) => { root.changed(Setting.default-profile, index); }
+            Row {
+                focused: root.current == 9;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                NamedDropdown {
+                    label: @tr("Default shell");
+                    options: root.profiles;
+                    selected: root.values.default-profile;
+                    chosen(index) => { root.changed(Setting.default-profile, index); }
+                }
             }
 
-            for profile[index] in root.profiles: VerticalLayout {
-                spacing: 4px;
+            for profile[index] in root.profiles: Row {
+                focused: root.current == 10 + index;
+                revealed(top, height) => { root.reveal(top, height); }
 
-                Label {
-                    text: @tr("{} start folder", profile);
-                }
-
-                HorizontalLayout {
+                VerticalLayout {
                     spacing: 4px;
 
-                    OptionRow {
-                        horizontal-stretch: 1;
-                        label: root.start-folders[index] == "" ? @tr("Same as Otter") : root.start-folders[index];
-                        clicked => { root.folder-requested(index); }
+                    Label {
+                        text: @tr("{} start folder", profile);
                     }
 
-                    if root.start-folders[index] != "": FlatButton {
-                        width: self.min-width;
-                        clicked => { root.folder-reset(index); }
-                        Label {
-                            text: "×";
-                            horizontal-alignment: center;
+                    HorizontalLayout {
+                        spacing: 4px;
+
+                        OptionRow {
+                            horizontal-stretch: 1;
+                            label: root.start-folders[index] == "" ? @tr("Same as Otter") : root.start-folders[index];
+                            clicked => { root.folder-requested(index); }
+                        }
+
+                        if root.start-folders[index] != "": FlatButton {
+                            width: self.min-width;
+                            clicked => { root.folder-reset(index); }
+                            Label {
+                                text: "×";
+                                horizontal-alignment: center;
+                            }
                         }
                     }
+                
                 }
             }
 
@@ -215,38 +400,58 @@ export component SettingsPanel inherits Rectangle {
                 text: @tr("History");
             }
 
-            Toggle {
-                label: @tr("Save commands and output");
-                checked: root.values.save-history;
-                toggled => { root.changed(Setting.save-history, root.values.save-history ? 0 : 1); }
+            Row {
+                focused: root.current == 10 + root.profiles.length;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                Toggle {
+                    label: @tr("Save commands and output");
+                    checked: root.values.save-history;
+                    toggled => { root.changed(Setting.save-history, root.values.save-history ? 0 : 1); }
+                }
             }
 
-            Toggle {
-                label: @tr("Hide secrets on screen");
-                checked: root.values.hide-secrets;
-                toggled => { root.changed(Setting.hide-secrets, root.values.hide-secrets ? 0 : 1); }
+            Row {
+                focused: root.current == 11 + root.profiles.length;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                Toggle {
+                    label: @tr("Hide secrets on screen");
+                    checked: root.values.hide-secrets;
+                    toggled => { root.changed(Setting.hide-secrets, root.values.hide-secrets ? 0 : 1); }
+                }
             }
 
             Caption {
                 text: @tr("Effects");
             }
 
-            Toggle {
-                label: @tr("Animations");
-                checked: Look.animations;
-                toggled => { root.changed(Setting.animations, Look.animations ? 0 : 1); }
+            Row {
+                focused: root.current == 12 + root.profiles.length;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                Toggle {
+                    label: @tr("Animations");
+                    checked: Look.animations;
+                    toggled => { root.changed(Setting.animations, Look.animations ? 0 : 1); }
+                }
             }
 
             Caption {
                 text: @tr("Updates");
             }
 
-            HorizontalLayout {
-                alignment: start;
+            Row {
+                focused: root.current == 13 + root.profiles.length;
+                revealed(top, height) => { root.reveal(top, height); }
 
-                ChoiceButton {
-                    label: Updates.stage == UpdateStage.available ? @tr("Install and restart") : @tr("Updates?");
-                    clicked => { Updates.requested(); }
+                HorizontalLayout {
+                    alignment: start;
+
+                    ChoiceButton {
+                        label: Updates.stage == UpdateStage.available ? @tr("Install and restart") : @tr("Updates?");
+                        clicked => { Updates.requested(); }
+                    }
                 }
             }
 

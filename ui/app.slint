@@ -120,11 +120,21 @@ export component AppWindow inherits Window {
 
     property <bool> switching;
 
+    changed settings-open => {
+        if (root.settings-open) {
+            root.search-open = false;
+            root.history-open = false;
+            settings.take-keyboard();
+        } else if (!root.search-open && !root.history-open && !root.paste-open) {
+            keyboard.focus();
+        }
+    }
+
     changed search-open => {
         if (root.search-open) {
             root.settings-open = false;
             search.take-keyboard();
-        } else {
+        } else if (!root.settings-open) {
             keyboard.focus();
             root.refresh();
         }
@@ -143,7 +153,7 @@ export component AppWindow inherits Window {
             root.settings-open = false;
             root.search-open = false;
             history.take-keyboard();
-        } else if (!root.paste-open) {
+        } else if (!root.paste-open && !root.settings-open) {
             keyboard.focus();
         }
     }
@@ -315,7 +325,9 @@ export component AppWindow inherits Window {
             }
         }
 
-        SettingsPanel {
+        settings := SettingsPanel {
+            shortcut(text, control, alt, shift) => { root.key-typed(text, control, alt, shift); }
+            closed => { root.settings-open = false; }
             x: root.settings-open ? parent.width - self.width - 8px : parent.width;
             y: 8px;
             height: parent.height - 16px;

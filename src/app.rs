@@ -372,9 +372,17 @@ impl Terminal {
             Command::CopyOutput => self.copy_output(),
             Command::History => self.open_history(),
             Command::Links => self.show_link_letters(),
+            Command::Settings => self.toggle_settings(),
             Command::ZoomIn => self.zoom(self.settings.terminal_size + 1),
             Command::ZoomOut => self.zoom(self.settings.terminal_size - 1),
             Command::ZoomReset => self.zoom(DEFAULT_TERMINAL_SIZE),
+        }
+    }
+
+    /// Opens the settings, which take the keyboard, or closes them.
+    fn toggle_settings(&self) {
+        if let Some(window) = self.window.upgrade() {
+            window.set_settings_open(!window.get_settings_open());
         }
     }
 
