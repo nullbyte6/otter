@@ -25,6 +25,7 @@
   and the order is kept in `.otter/layout.json`.
 - Add the hiding of secrets: tokens, keys and passwords are masked on screen until clicked,
   and are never written to the history.
+- Add the Git Bash shell, with the same command blocks as PowerShell.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.
