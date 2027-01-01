@@ -137,6 +137,13 @@ fn connect_tabs(window: &AppWindow, terminal: &Shared) {
             terminal.close_tab(id);
         });
     });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_tab_gone(move |id: i32| {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.forget_tab(id);
+        });
+    });
 }
 
 /// Applies what the settings panel changes and moves the smooth scroll.

@@ -26,15 +26,17 @@ impl Tab {
 }
 
 /// Brings the rows of the tab bar up to date, keeping those of the tabs that stay open so
-/// that they are not drawn again from nothing.
+/// that they are not drawn again from nothing. The rows of the closed tabs stay, marked as
+/// closing, until the bar has animated them and removes them.
 pub fn update_bar(bar: &VecModel<TabInfo>, tabs: &[Tab], active: usize) {
-    let is_open = |id: i32| tabs.iter().any(|tab: &Tab| tab.id == id);
-    for row in (0..bar.row_count()).rev() {
-        if bar
-            .row_data(row)
-            .is_some_and(|info: TabInfo| !is_open(info.id))
-        {
-            bar.remove(row);
+    for (row, shown) in bar.iter().enumerate() {
+        if !shown.closing && !tabs.iter().any(|tab: &Tab| tab.id == shown.id) {
+            let closing: TabInfo = TabInfo {
+                active: false,
+                closing: true,
+                ..shown
+            };
+            bar.set_row_data(row, closing);
         }
     }
     for (index, tab) in tabs.iter().enumerate() {
@@ -42,13 +44,26 @@ pub fn update_bar(bar: &VecModel<TabInfo>, tabs: &[Tab], active: usize) {
             id: tab.id,
             title: tab.title().into(),
             active: index == active,
+            closing: false,
         };
-        match bar.row_data(index) {
-            Some(shown) if shown != info => bar.set_row_data(index, info),
+        match row_of(bar, tab.id) {
+            Some(row) if bar.row_data(row).as_ref() != Some(&info) => bar.set_row_data(row, info),
             Some(_) => {}
             None => bar.push(info),
         }
     }
+}
+
+/// Removes the row of a tab that has finished closing.
+pub fn remove_row(bar: &VecModel<TabInfo>, id: i32) {
+    if let Some(row) = row_of(bar, id) {
+        bar.remove(row);
+    }
+}
+
+/// The row that shows a tab.
+fn row_of(bar: &VecModel<TabInfo>, id: i32) -> Option<usize> {
+    bar.iter().position(|shown: TabInfo| shown.id == id)
 }
 
 /// A title that is the path of a program is cut to the name of the program.

@@ -108,6 +108,11 @@ impl Terminal {
         }
     }
 
+    /// Takes out of the bar a tab that has finished closing.
+    pub fn forget_tab(&mut self, id: i32) {
+        tabs::remove_row(&self.bar, id);
+    }
+
     /// Shows a tab.
     pub fn select_tab(&mut self, id: i32) {
         if let Some(index) = self.index_of(id) {

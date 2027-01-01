@@ -12,18 +12,23 @@ export struct TabInfo {
     id: int,
     title: string,
     active: bool,
+    closing: bool,
 }
 
-/// A tab of the bar, which grows when it opens.
+/// A tab of the bar, which grows when it opens and shrinks when it closes, after which
+/// it is `gone`.
 component TabButton inherits Rectangle {
     in property <TabInfo> tab;
 
     callback selected();
     callback closed();
+    callback gone();
 
-    property <float> grown: 0;
+    property <bool> opened;
+    property <float> grown: root.opened && !root.tab.closing ? 1 : 0;
 
     width: 180px * Look.scale * root.grown;
+    opacity: root.grown;
     clip: true;
     border-top-left-radius: 8px * Look.roundness;
     border-top-right-radius: 8px * Look.roundness;
@@ -31,7 +36,16 @@ component TabButton inherits Rectangle {
     animate background { duration: Look.quick; }
     animate grown { duration: Look.calm; easing: ease-out; }
 
-    init => { self.grown = 1; }
+    init => { self.opened = true; }
+
+    Timer {
+        interval: max(1ms, Look.calm);
+        running: root.tab.closing;
+        triggered => {
+            self.running = false;
+            root.gone();
+        }
+    }
 
     select := TouchArea {
         clicked => { root.selected(); }
@@ -49,12 +63,20 @@ component TabButton inherits Rectangle {
     close := FlatButton {
         x: parent.width - self.width - 5px;
         y: (parent.height - self.height) / 2;
-        width: self.min-width;
-        height: self.min-height;
+        width: 26px * Look.scale;
+        height: 24px * Look.scale;
         clicked => { root.closed(); }
-        Label {
-            text: "×";
-            horizontal-alignment: center;
+        Path {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 20px * Look.scale;
+            height: self.width;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M 6 6 L 18 18 M 18 6 L 6 18";
+            stroke: Look.text;
+            stroke-width: 1.6px;
+            fill: transparent;
         }
     }
 }
@@ -93,6 +115,7 @@ export component AppWindow inherits Window {
     callback tab-opened();
     callback tab-selected(id: int);
     callback tab-closed(id: int);
+    callback tab-gone(id: int);
     callback setting-changed(setting: Setting, value: int);
     callback pressed(x: length, y: length);
     callback dragged(x: length, y: length);
@@ -140,6 +163,7 @@ export component AppWindow inherits Window {
                     tab: tab;
                     selected => { root.tab-selected(tab.id); }
                     closed => { root.tab-closed(tab.id); }
+                    gone => { root.tab-gone(tab.id); }
                 }
             }
 
