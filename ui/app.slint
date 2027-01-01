@@ -334,6 +334,7 @@ export component AppWindow inherits Window {
                 if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                     root.settings-open = false;
                     root.shells-open = false;
+                    root.history-open = false;
                     keyboard.focus();
                     root.pressed(self.mouse-x - root.margin, self.mouse-y - root.margin);
                 } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
@@ -373,7 +374,7 @@ export component AppWindow inherits Window {
 
         search := SearchBar {
             x: parent.width - self.width - 8px;
-            y: root.search-open ? 8px : -self.height;
+            y: root.search-open ? 8px : -16px;
             opacity: root.search-open ? 1 : 0;
             visible: root.search-open || self.opacity > 0;
             count: root.search-count;
@@ -387,7 +388,7 @@ export component AppWindow inherits Window {
             width: min(parent.width - 16px, 640px * Look.scale);
             height: parent.height - 16px;
             x: (parent.width - self.width) / 2;
-            y: root.history-open ? 8px : -self.height;
+            y: root.history-open ? 8px : -16px;
             opacity: root.history-open ? 1 : 0;
             visible: root.history-open || self.opacity > 0;
             entries: root.history-entries;
@@ -403,7 +404,7 @@ export component AppWindow inherits Window {
 
         warning := PasteWarning {
             x: (parent.width - self.width) / 2;
-            y: root.paste-open ? 8px : -self.height;
+            y: root.paste-open ? 8px : -16px;
             opacity: root.paste-open ? 1 : 0;
             visible: root.paste-open || self.opacity > 0;
             preview: root.paste-preview;
@@ -418,10 +419,11 @@ export component AppWindow inherits Window {
         settings := SettingsPanel {
             shortcut(text, control, alt, shift) => { root.key-typed(text, control, alt, shift); }
             closed => { root.settings-open = false; }
-            x: root.settings-open ? parent.width - self.width - 8px : parent.width;
+            x: parent.width - self.width + (root.settings-open ? -8px : 24px);
+            opacity: root.settings-open ? 1 : 0;
             y: 8px;
             height: parent.height - 16px;
-            visible: root.settings-open || self.x < parent.width;
+            visible: root.settings-open || self.opacity > 0;
             values: root.settings;
             accents: root.accents;
             interface-fonts: root.interface-fonts;
@@ -431,7 +433,7 @@ export component AppWindow inherits Window {
             start-folders: root.start-folders;
             folder-requested(profile) => { root.folder-requested(profile); }
             folder-reset(profile) => { root.folder-reset(profile); }
-            animate x { duration: Look.calm; easing: ease-out; }
+            animate x, opacity { duration: Look.calm; easing: ease-out; }
             changed(setting, value) => { root.setting-changed(setting, value); }
         }
     }

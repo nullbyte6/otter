@@ -2,6 +2,7 @@
 
 ## v27.01 - 2027-01-01
 
+- Fix the panels losing the keyboard when a key was released while they slid into view.
 - Add Alt with a letter for the buttons of the history, shown while Alt is held.
 - Update the arrangement of the toolbar, which now takes holding Control for two seconds.
 - Add the selection of commands from the keyboard, to run, edit, copy or fold them.

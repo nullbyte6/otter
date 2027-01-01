@@ -94,10 +94,14 @@ export component HistoryPanel inherits Rectangle {
                 vertical-alignment: center;
                 single-line: true;
                 edited => { root.filtered(self.text, root.failed-only); }
+                changed has-focus => { root.alt-held = false; }
                 key-pressed(event) => {
                     if (event.text == Key.Alt && !event.modifiers.control) {
                         root.alt-held = true;
                         return accept;
+                    }
+                    if (!event.modifiers.alt) {
+                        root.alt-held = false;
                     }
                     if (event.modifiers.alt && !event.modifiers.control
                             && root.press-letter(event.text)) {
@@ -141,7 +145,7 @@ export component HistoryPanel inherits Rectangle {
             }
 
             if root.alt-held: KeyBadge {
-                x: parent.width / 2;
+                x: 110px * Look.scale;
                 y: (parent.height - self.height) / 2;
                 text: "O";
             }
