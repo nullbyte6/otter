@@ -33,6 +33,7 @@
 - Update the shortcuts of the tabs to Ctrl+T and Ctrl+W, which full screen programs keep.
 - Fix Shift, Caps Lock, right Control and the Windows key running shortcuts on their own.
 - Add the command palette, opened with Ctrl+K, that lists each command with its shortcut.
+- Add the README.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.
