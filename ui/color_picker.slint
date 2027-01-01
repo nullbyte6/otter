@@ -1,0 +1,207 @@
+//! Color picker and palette of 8 rows and 16 columns to choose any color.
+
+import { Look } from "look.slint";
+
+/// Area that a knob is dragged over. The position of the knob goes from 0 to 1 on each axis, and its children paint the background.
+component Field inherits Rectangle {
+    in property <string> label;
+    in property <float> across;
+    in property <float> down;
+    in property <color> tint;
+
+    callback moved(float, float);
+    callback released();
+
+    property <float> key-step: 0.02;
+
+    function move-to(across: float, down: float) {
+        root.moved(clamp(across, 0, 1), clamp(down, 0, 1));
+    }
+
+    function nudge(across: float, down: float) {
+        root.move-to(root.across + across, root.down + down);
+        root.released();
+    }
+
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.across * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-action-increment => {
+        root.nudge(root.key-step, 0);
+    }
+    accessible-action-decrement => {
+        root.nudge(-root.key-step, 0);
+    }
+
+    @children
+
+    TouchArea {
+        pointer-event(event) => {
+            if (event.button != PointerEventButton.left) {
+                return;
+            }
+            if (event.kind == PointerEventKind.down) {
+                root.move-to(self.mouse-x / self.width, self.mouse-y / self.height);
+            } else if (event.kind == PointerEventKind.up) {
+                root.released();
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.move-to(self.mouse-x / self.width, self.mouse-y / self.height);
+            }
+        }
+    }
+
+    Rectangle {
+        x: root.width * root.across - self.width / 2;
+        y: root.height * root.down - self.height / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        border-width: 2px;
+        border-color: white;
+        background: root.tint;
+        drop-shadow-blur: 3px;
+        drop-shadow-color: #00000080;
+    }
+}
+
+/// One color of the palette, outlined when it is the chosen one.
+component Cell inherits Rectangle {
+    in property <string> label;
+    in property <color> tint;
+    in property <bool> selected;
+
+    callback clicked();
+
+    background: root.tint;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    if root.selected: Rectangle {
+        border-width: 2px;
+        border-color: Look.text;
+
+        Rectangle {
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            border-width: 1px;
+            border-color: Look.bar;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// Square of saturation and brightness, bar of hues and palette. The first row of the
+/// palette holds grays and the others go from the lightest to the darkest shade.
+export component ColorPicker inherits VerticalLayout {
+    in property <color> chosen;
+
+    callback picked(color);
+
+    property <float> hue;
+    property <float> saturation;
+    property <float> brightness;
+    property <color> shown: hsv(root.hue, root.saturation, root.brightness);
+    property <[float]> row-saturations: [0, 0.2, 0.4, 0.65, 0.9, 1, 1, 1];
+    property <[float]> row-brightnesses: [1, 1, 1, 1, 1, 0.82, 0.62, 0.42];
+
+    /// Moves the knobs to the chosen color. A color that the knobs already show is left
+    /// alone, so that grays keep the hue of the bar.
+    function load() {
+        if (root.chosen != root.shown) {
+            root.hue = root.chosen.to-hsv().hue;
+            root.saturation = root.chosen.to-hsv().saturation;
+            root.brightness = root.chosen.to-hsv().value;
+        }
+    }
+
+    spacing: 10px;
+
+    changed chosen => {
+        root.load();
+    }
+
+    init => {
+        root.load();
+    }
+
+    Field {
+        height: 130px;
+        label: @tr("Saturation and brightness");
+        across: root.saturation;
+        down: 1 - root.brightness;
+        tint: root.shown;
+        moved(across, down) => {
+            root.saturation = across;
+            root.brightness = 1 - down;
+        }
+        released => {
+            root.picked(root.shown);
+        }
+
+        Rectangle {
+            border-radius: 6px * Look.roundness;
+            background: @linear-gradient(90deg, white 0%, hsv(root.hue, 1, 1) 100%);
+        }
+
+        Rectangle {
+            border-radius: 6px * Look.roundness;
+            background: @linear-gradient(180deg, #00000000 0%, black 100%);
+        }
+    }
+
+    Field {
+        height: 14px;
+        label: @tr("Hue");
+        across: root.hue / 360;
+        down: 0.5;
+        tint: hsv(root.hue, 1, 1);
+        moved(across) => {
+            root.hue = min(359, across * 360);
+        }
+        released => {
+            root.picked(root.shown);
+        }
+
+        Rectangle {
+            border-radius: 7px;
+            background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%,
+                #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+        }
+    }
+
+    VerticalLayout {
+        for row-saturation[row] in root.row-saturations: HorizontalLayout {
+            for column in 16: Cell {
+                property <color> shade: row == 0
+                    ? hsv(0, 0, 1 - column / 15)
+                    : hsv(column * 22.5, row-saturation, root.row-brightnesses[row]);
+
+                height: 15px;
+                horizontal-stretch: 1;
+                label: @tr("Palette color {}, row {}", column + 1, row + 1);
+                tint: self.shade;
+                selected: self.shade == root.chosen;
+                clicked => {
+                    root.picked(self.shade);
+                }
+            }
+        }
+    }
+}

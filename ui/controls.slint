@@ -256,7 +256,7 @@ export component OptionRow inherits Rectangle {
 /// Round sample of an accent color.
 export component Swatch inherits Rectangle {
     in property <string> label;
-    in property <color> tint;
+    in property <brush> tint;
     in property <bool> selected;
 
     callback clicked();

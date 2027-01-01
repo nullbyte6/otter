@@ -50,6 +50,7 @@ pub struct Fonts {
 pub struct Settings {
     pub appearance: u8,
     pub accent: i32,
+    pub custom_accent: [u8; 3],
     pub roundness: i32,
     pub padding: i32,
     pub interface_size: i32,
@@ -65,6 +66,7 @@ impl Default for Settings {
         Self {
             appearance: 4,
             accent: 0,
+            custom_accent: ACCENTS[0],
             roundness: 100,
             padding: 8,
             interface_size: 13,
@@ -103,7 +105,11 @@ impl Settings {
     pub fn change(&mut self, setting: Setting, value: i32, fonts: &Fonts) {
         match setting {
             Setting::Appearance => self.appearance = value.clamp(1, 5) as u8,
-            Setting::Accent => self.accent = value.clamp(-1, ACCENTS.len() as i32 - 1),
+            Setting::Accent => self.accent = value.clamp(-1, ACCENTS.len() as i32),
+            Setting::CustomAccent => {
+                let [_, red, green, blue]: [u8; 4] = value.to_be_bytes();
+                self.custom_accent = [red, green, blue];
+            }
             Setting::Roundness => self.roundness = value.clamp(0, 150),
             Setting::Padding => self.padding = value.clamp(0, 32),
             Setting::InterfaceSize => self.interface_size = value.clamp(11, 18),

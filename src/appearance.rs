@@ -14,7 +14,7 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts) {
     let chosen: Rgb = usize::try_from(settings.accent)
         .ok()
         .and_then(|index: usize| ACCENTS.get(index).copied())
-        .unwrap_or(ACCENTS[0]);
+        .unwrap_or(settings.custom_accent);
     look.set_chosen_accent(color(chosen));
     look.set_roundness(settings.roundness as f32 / 100.0);
     look.set_font(settings.interface_font.as_str().into());
@@ -27,6 +27,7 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts) {
     window.set_settings(SettingsView {
         appearance: i32::from(settings.appearance),
         accent: settings.accent,
+        custom_accent: color(settings.custom_accent),
         roundness: settings.roundness,
         padding: settings.padding,
         interface_size: settings.interface_size,

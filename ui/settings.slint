@@ -1,12 +1,14 @@
 //! The panel that changes the look of Otter.
 
 import { Look } from "look.slint";
+import { ColorPicker } from "color_picker.slint";
 import { Caption, Label, LabeledSlider, NamedDropdown, OptionRow, Swatch, Toggle } from "controls.slint";
 
 /// What the panel can change.
 export enum Setting {
     appearance,
     accent,
+    custom-accent,
     roundness,
     padding,
     interface-size,
@@ -20,6 +22,7 @@ export enum Setting {
 export struct SettingsView {
     appearance: int,
     accent: int,
+    custom-accent: color,
     roundness: int,
     padding: int,
     interface-size: int,
@@ -40,7 +43,7 @@ export component SettingsPanel inherits Rectangle {
 
     callback changed(setting: Setting, value: int);
 
-    width: 290px * Look.scale;
+    width: 300px * Look.scale;
     background: Look.bar;
     border-radius: 10px * Look.roundness;
     border-width: 1px;
@@ -113,6 +116,22 @@ export component SettingsPanel inherits Rectangle {
                     tint: tint;
                     selected: root.values.accent == index;
                     clicked => { root.changed(Setting.accent, index); }
+                }
+
+                Swatch {
+                    label: @tr("Custom color");
+                    tint: @conic-gradient(#ff0000 0deg, #ffff00 60deg, #00ff00 120deg,
+                        #00ffff 180deg, #0000ff 240deg, #ff00ff 300deg, #ff0000 360deg);
+                    selected: root.values.accent == root.accents.length;
+                    clicked => { root.changed(Setting.accent, root.accents.length); }
+                }
+            }
+
+            if root.values.accent == root.accents.length: ColorPicker {
+                chosen: root.values.custom-accent;
+                picked(tint) => {
+                    root.changed(Setting.custom-accent,
+                        round(tint.red) * 65536 + round(tint.green) * 256 + round(tint.blue));
                 }
             }
 
