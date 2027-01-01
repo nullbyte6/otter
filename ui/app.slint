@@ -2,7 +2,7 @@
 //! and the input.
 
 import { Look } from "look.slint";
-import { FlatButton, Label } from "controls.slint";
+import { FlatButton, Label, OptionRow } from "controls.slint";
 import { Setting, SettingsPanel, SettingsView } from "settings.slint";
 import { UpdateStage, Updates } from "updates.slint";
 
@@ -105,6 +105,8 @@ export component AppWindow inherits Window {
     in property <[color]> accents;
     in property <[string]> interface-fonts;
     in property <[string]> terminal-fonts;
+    in property <[string]> profiles;
+    in property <[string]> start-folders;
 
     property <length> margin: root.settings.padding * 1px;
 
@@ -114,6 +116,9 @@ export component AppWindow inherits Window {
     callback resized();
     callback refresh();
     callback tab-opened();
+    callback profile-chosen(index: int);
+    callback folder-requested(profile: int);
+    callback folder-reset(profile: int);
     callback tab-selected(id: int);
     callback tab-closed(id: int);
     callback tab-gone(id: int);
@@ -186,6 +191,52 @@ export component AppWindow inherits Window {
                         stroke: Look.text;
                         stroke-width: 1.6px;
                         fill: transparent;
+                    }
+                }
+            }
+
+            if root.profiles.length > 1: VerticalLayout {
+                alignment: center;
+
+                arrow := FlatButton {
+                    width: 20px * Look.scale;
+                    height: 28px * Look.scale;
+                    clicked => { menu.show(); }
+                    Path {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 16px * Look.scale;
+                        height: self.width;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        commands: "M 6 9 L 12 15 L 18 9";
+                        stroke: Look.text;
+                        stroke-width: 1.6px;
+                        fill: transparent;
+                    }
+
+                    menu := PopupWindow {
+                        x: 0px;
+                        y: arrow.height + 4px;
+                        width: 200px * Look.scale;
+                        height: root.profiles.length * (34px * Look.scale + 2px) + 8px;
+
+                        Rectangle {
+                            border-radius: 10px * Look.roundness;
+                            border-width: 1px;
+                            border-color: Look.outline;
+                            background: Look.bar;
+
+                            VerticalLayout {
+                                padding: 4px;
+                                spacing: 2px;
+
+                                for profile[index] in root.profiles: OptionRow {
+                                    label: profile;
+                                    clicked => { root.profile-chosen(index); }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -277,6 +328,10 @@ export component AppWindow inherits Window {
             accents: root.accents;
             interface-fonts: root.interface-fonts;
             terminal-fonts: root.terminal-fonts;
+            profiles: root.profiles;
+            start-folders: root.start-folders;
+            folder-requested(profile) => { root.folder-requested(profile); }
+            folder-reset(profile) => { root.folder-reset(profile); }
             animate x { duration: Look.calm; easing: ease-out; }
             changed(setting, value) => { root.setting-changed(setting, value); }
         }

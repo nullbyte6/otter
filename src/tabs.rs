@@ -8,12 +8,10 @@ use slint::{Model, VecModel};
 use crate::TabInfo;
 use crate::selection::Selection;
 
-/// Title of a tab whose program gave none.
-const DEFAULT_TITLE: &str = "pwsh";
-
-/// A shell and its selection.
+/// A shell, the name of its profile and its selection.
 pub struct Tab {
     pub id: i32,
+    pub profile: String,
     pub session: Session,
     pub selection: Option<Selection>,
 }
@@ -21,7 +19,7 @@ pub struct Tab {
 impl Tab {
     /// What the tab bar says about the tab.
     pub fn title(&self) -> String {
-        short_title(&self.session.title())
+        short_title(&self.session.title(), &self.profile)
     }
 }
 
@@ -66,8 +64,9 @@ fn row_of(bar: &VecModel<TabInfo>, id: i32) -> Option<usize> {
     bar.iter().position(|shown: TabInfo| shown.id == id)
 }
 
-/// A title that is the path of a program is cut to the name of the program.
-fn short_title(title: &str) -> String {
+/// A title that is the path of a program is cut to the name of the program. A program that
+/// gave none is called like its profile.
+fn short_title(title: &str, profile: &str) -> String {
     let path: &Path = Path::new(title);
     let is_program: bool = path
         .extension()
@@ -75,7 +74,7 @@ fn short_title(title: &str) -> String {
     let name: Option<&str> = path.file_stem().and_then(std::ffi::OsStr::to_str);
     match name {
         Some(name) if is_program => name.to_string(),
-        _ if title.is_empty() => DEFAULT_TITLE.to_string(),
+        _ if title.is_empty() => profile.to_string(),
         _ => title.to_string(),
     }
 }

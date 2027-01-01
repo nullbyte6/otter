@@ -3,7 +3,7 @@
 import { Look } from "look.slint";
 import { ColorPicker } from "color_picker.slint";
 import { UpdateStage, Updates } from "updates.slint";
-import { Caption, ChoiceButton, Label, LabeledSlider, NamedDropdown, OptionRow, Swatch, Toggle } from "controls.slint";
+import { Caption, ChoiceButton, FlatButton, Label, LabeledSlider, NamedDropdown, OptionRow, Swatch, Toggle } from "controls.slint";
 
 /// What the panel can change.
 export enum Setting {
@@ -17,6 +17,7 @@ export enum Setting {
     terminal-size,
     terminal-font,
     animations,
+    default-profile,
 }
 
 /// The values that the panel shows. The fonts are places in their lists.
@@ -30,6 +31,7 @@ export struct SettingsView {
     interface-font: int,
     terminal-size: int,
     terminal-font: int,
+    default-profile: int,
 }
 
 /// The settings, one below another.
@@ -38,11 +40,15 @@ export component SettingsPanel inherits Rectangle {
     in property <[color]> accents;
     in property <[string]> interface-fonts;
     in property <[string]> terminal-fonts;
+    in property <[string]> profiles;
+    in property <[string]> start-folders;
 
     property <[string]> appearances: [@tr("Light"), @tr("Soft light"), @tr("Dark"), @tr("Deep dark"), @tr("OLED black")];
     property <[string]> accent-names: [@tr("Coral"), @tr("Teal"), @tr("Green"), @tr("Blue"), @tr("Purple"), @tr("Gold"), @tr("Orange"), @tr("Pink")];
 
     callback changed(setting: Setting, value: int);
+    callback folder-requested(profile: int);
+    callback folder-reset(profile: int);
 
     width: 300px * Look.scale;
     background: Look.bar;
@@ -161,6 +167,44 @@ export component SettingsPanel inherits Rectangle {
                 limits: { minimum: 0, maximum: 32, step: 2 };
                 value: root.values.padding;
                 edited(value) => { root.changed(Setting.padding, value); }
+            }
+
+            Caption {
+                text: @tr("Shells");
+            }
+
+            NamedDropdown {
+                label: @tr("Default shell");
+                options: root.profiles;
+                selected: root.values.default-profile;
+                chosen(index) => { root.changed(Setting.default-profile, index); }
+            }
+
+            for profile[index] in root.profiles: VerticalLayout {
+                spacing: 4px;
+
+                Label {
+                    text: @tr("{} start folder", profile);
+                }
+
+                HorizontalLayout {
+                    spacing: 4px;
+
+                    OptionRow {
+                        horizontal-stretch: 1;
+                        label: root.start-folders[index] == "" ? @tr("Same as Otter") : root.start-folders[index];
+                        clicked => { root.folder-requested(index); }
+                    }
+
+                    if root.start-folders[index] != "": FlatButton {
+                        width: self.min-width;
+                        clicked => { root.folder-reset(index); }
+                        Label {
+                            text: "×";
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
             }
 
             Caption {

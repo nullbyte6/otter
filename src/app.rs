@@ -1,18 +1,20 @@
 //! What Otter does with the keys, the mouse, the tabs and the screens of their shells.
 
 use std::error::Error;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use arboard::Clipboard;
-use otter_core::{CursorShape, Position, Session, Snapshot};
+use otter_core::{CursorShape, Launch, Position, Session, Snapshot};
 use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel, Weak};
 
 use crate::appearance;
 use crate::colors::Scheme;
 use crate::keyboard::{self, Command, Modifiers};
 use crate::layout::CellSize;
+use crate::profiles::{self, Profile};
 use crate::renderer::Renderer;
 use crate::selection::Selection;
 use crate::settings::{Fonts, Settings};
@@ -38,6 +40,7 @@ pub struct Terminal {
     bar: Rc<VecModel<TabInfo>>,
     settings: Settings,
     fonts: Fonts,
+    profiles: Vec<Profile>,
     pending_scroll: isize,
     selecting: bool,
     size: (usize, usize),
@@ -54,11 +57,12 @@ impl Terminal {
         pending: Arc<AtomicBool>,
     ) -> Result<Self, Box<dyn Error>> {
         let fonts: Fonts = renderer.load_fonts();
-        let settings: Settings = Settings::load(&fonts);
+        let profiles: Vec<Profile> = profiles::detect();
+        let settings: Settings = Settings::load(&fonts, &profiles);
         let bar: Rc<VecModel<TabInfo>> = Rc::new(VecModel::default());
         if let Some(opened) = window.upgrade() {
             opened.set_tabs(ModelRc::from(Rc::clone(&bar)));
-            appearance::show(&opened, &settings, &fonts);
+            appearance::show(&opened, &settings, &fonts, &profiles);
         }
         let mut terminal: Self = Self {
             renderer,
@@ -70,6 +74,7 @@ impl Terminal {
             bar,
             settings,
             fonts,
+            profiles,
             pending_scroll: 0,
             selecting: false,
             size: INITIAL_SIZE,
@@ -80,13 +85,27 @@ impl Terminal {
         Ok(terminal)
     }
 
-    /// Starts a shell in a new tab and shows it.
+    /// Starts the default shell in a new tab and shows it.
     pub fn open_tab(&mut self) -> Result<(), Box<dyn Error>> {
+        let index: usize = self.settings.profile(&self.profiles).unwrap_or(0);
+        self.open_profile(index)
+    }
+
+    /// Starts one of the found shells in a new tab and shows it.
+    pub fn open_profile(&mut self, index: usize) -> Result<(), Box<dyn Error>> {
+        let profile: &Profile = self.profiles.get(index).ok_or("there is no such shell")?;
+        let launch: Launch = Launch {
+            program: profile.program.clone(),
+            arguments: profile.arguments.clone(),
+            folder: self.settings.start_folders.get(&profile.name).cloned(),
+        };
+        let name: String = profile.name.clone();
         let id: i32 = self.next_id;
-        let session: Session = start_session(id, self.size, &self.window, &self.pending)?;
+        let session: Session = start_session(&launch, id, self.size, &self.window, &self.pending)?;
         self.next_id += 1;
         self.tabs.push(Tab {
             id,
+            profile: name,
             session,
             selection: None,
         });
@@ -185,12 +204,19 @@ impl Terminal {
 
     /// Applies a change of the settings panel and saves it.
     pub fn change_setting(&mut self, window: &AppWindow, setting: Setting, value: i32) {
-        self.settings.change(setting, value, &self.fonts);
-        if let Err(error) = self.settings.save() {
-            eprintln!("Otter could not save the settings: {error}");
-        }
-        appearance::show(window, &self.settings, &self.fonts);
+        self.settings
+            .change(setting, value, &self.fonts, &self.profiles);
+        self.keep_settings(window);
         self.apply_font();
+    }
+
+    /// Changes the folder where a shell starts, or forgets it when there is none.
+    pub fn set_start_folder(&mut self, window: &AppWindow, index: usize, folder: Option<PathBuf>) {
+        if let Some(profile) = self.profiles.get(index) {
+            let folder: Option<&Path> = folder.as_deref();
+            self.settings.set_start_folder(&profile.name, folder);
+            self.keep_settings(window);
+        }
     }
 
     /// Fits the grid to the window and shows the tabs and the screen of the active one.
@@ -263,6 +289,14 @@ impl Terminal {
     /// Place of a tab, if it is still open.
     fn index_of(&self, id: i32) -> Option<usize> {
         self.tabs.iter().position(|tab: &Tab| tab.id == id)
+    }
+
+    /// Saves the settings and shows them.
+    fn keep_settings(&self, window: &AppWindow) {
+        if let Err(error) = self.settings.save() {
+            eprintln!("Otter could not save the settings: {error}");
+        }
+        appearance::show(window, &self.settings, &self.fonts, &self.profiles);
     }
 
     /// Gives the renderer the font of the settings.
@@ -360,6 +394,7 @@ impl Terminal {
 
 /// Starts the shell of a tab, which asks the window to redraw and closes the tab on exit.
 fn start_session(
+    launch: &Launch,
     id: i32,
     (columns, rows): (usize, usize),
     window: &Weak<AppWindow>,
@@ -369,6 +404,7 @@ fn start_session(
     let exited: Weak<AppWindow> = window.clone();
     let pending: Arc<AtomicBool> = Arc::clone(pending);
     let session: Session = Session::start(
+        launch,
         columns,
         rows,
         move || request_refresh(&changed, &pending),

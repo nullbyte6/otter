@@ -3,11 +3,12 @@
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::colors::Rgb;
+use crate::profiles::Profile;
 use crate::settings::{ACCENTS, Fonts, Settings};
 use crate::{AppWindow, Look, SettingsView};
 
 /// Shows the settings in the window and in its panel.
-pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts) {
+pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[Profile]) {
     let look: Look<'_> = window.global::<Look>();
     look.set_appearance(i32::from(settings.appearance));
     look.set_system_accent(settings.accent < 0);
@@ -22,10 +23,29 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts) {
     look.set_animations(settings.animations);
     let accents: Vec<Color> = ACCENTS.into_iter().map(color).collect();
     window.set_accents(ModelRc::new(VecModel::from(accents)));
+    let shells: Vec<String> = profiles
+        .iter()
+        .map(|profile: &Profile| profile.name.clone())
+        .collect();
+    let folders: Vec<String> = shells
+        .iter()
+        .map(|name: &String| {
+            settings
+                .start_folders
+                .get(name)
+                .map(|folder: &std::path::PathBuf| folder.display().to_string())
+                .unwrap_or_default()
+        })
+        .collect();
+    window.set_profiles(names(&shells));
+    window.set_start_folders(names(&folders));
     window.set_interface_fonts(names(&fonts.interface));
     window.set_terminal_fonts(names(&fonts.terminal));
     window.set_settings(SettingsView {
         appearance: i32::from(settings.appearance),
+        default_profile: settings
+            .profile(profiles)
+            .map_or(0, |index: usize| index as i32),
         accent: settings.accent,
         custom_accent: color(settings.custom_accent),
         roundness: settings.roundness,
@@ -43,7 +63,7 @@ pub fn accent(window: &AppWindow) -> Rgb {
     [accent.red(), accent.green(), accent.blue()]
 }
 
-/// Font names as the interface lists them.
+/// Names as the interface lists them.
 fn names(fonts: &[String]) -> ModelRc<SharedString> {
     let names: Vec<SharedString> = fonts
         .iter()

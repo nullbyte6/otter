@@ -10,6 +10,6 @@ mod view;
 
 pub use cell::Cell;
 pub use screen::{CursorShape, Screen, Snapshot};
-pub use session::Session;
+pub use session::{Launch, Session};
 pub use style::{Color, Style};
 pub use view::Position;

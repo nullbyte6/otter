@@ -1,0 +1,69 @@
+//! The shells that a tab can run, found on the computer.
+
+use std::path::PathBuf;
+
+use winreg::RegKey;
+use winreg::enums::HKEY_CURRENT_USER;
+
+/// Registry key that lists the distributions of WSL.
+const WSL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Lxss";
+
+/// Start of the names of the distributions that Docker keeps for itself.
+const DOCKER_PREFIX: &str = "docker-desktop";
+
+/// A shell that a tab can run.
+pub struct Profile {
+    pub name: String,
+    pub program: String,
+    pub arguments: Vec<String>,
+}
+
+/// The shells of this computer: PowerShell 7 when installed, the command prompt and one
+/// for each distribution of WSL. The first one is the default of a new installation.
+pub fn detect() -> Vec<Profile> {
+    let mut profiles: Vec<Profile> = Vec::new();
+    if is_on_path("pwsh.exe") {
+        profiles.push(Profile {
+            name: "pwsh".to_string(),
+            program: "pwsh.exe".to_string(),
+            arguments: Vec::new(),
+        });
+    }
+    profiles.push(Profile {
+        name: "CMD".to_string(),
+        program: "cmd.exe".to_string(),
+        arguments: Vec::new(),
+    });
+    profiles.extend(distributions().into_iter().map(|name: String| Profile {
+        program: "wsl.exe".to_string(),
+        arguments: vec!["--distribution".to_string(), name.clone()],
+        name,
+    }));
+    profiles
+}
+
+/// Whether a program is in one of the folders where Windows looks for programs.
+fn is_on_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|paths: std::ffi::OsString| {
+        std::env::split_paths(&paths)
+            .any(|folder: PathBuf| std::fs::symlink_metadata(folder.join(program)).is_ok())
+    })
+}
+
+/// Names of the installed distributions of WSL, in alphabetical order.
+fn distributions() -> Vec<String> {
+    let Ok(list) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(WSL_KEY) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = list
+        .enum_keys()
+        .filter_map(Result::ok)
+        .filter_map(|key: String| list.open_subkey(key).ok())
+        .filter_map(|distribution: RegKey| {
+            distribution.get_value::<String, _>("DistributionName").ok()
+        })
+        .filter(|name: &String| !name.starts_with(DOCKER_PREFIX))
+        .collect();
+    names.sort();
+    names
+}

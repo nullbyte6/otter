@@ -5,9 +5,11 @@
 mod app;
 mod appearance;
 mod colors;
+mod folder_picker;
 mod fonts;
 mod keyboard;
 mod layout;
+mod profiles;
 mod quads;
 mod renderer;
 mod selection;
@@ -16,6 +18,7 @@ mod tabs;
 mod update;
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -47,6 +50,7 @@ fn main() -> Result<(), Failure> {
     connect_mouse(&window, &terminal);
     connect_tabs(&window, &terminal);
     connect_settings(&window, &terminal);
+    connect_profiles(&window, &terminal);
     update::remove_replaced();
     update::connect(&window);
     connect_drawing(&window, &terminal, &pending);
@@ -164,6 +168,44 @@ fn connect_settings(window: &AppWindow, terminal: &Shared) {
     let weak: Weak<AppWindow> = window.as_weak();
     let shared: Shared = Rc::clone(terminal);
     window.on_scroll_step(move || act(&weak, &shared, Terminal::scroll_step));
+}
+
+/// Opens tabs with a chosen shell and changes the folders where the shells start.
+fn connect_profiles(window: &AppWindow, terminal: &Shared) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_profile_chosen(move |index: i32| {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            if let Err(error) = terminal.open_profile(index.max(0) as usize) {
+                eprintln!("Otter could not open a tab: {error}");
+            }
+        });
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_folder_requested(move |index: i32| {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let weak: Weak<AppWindow> = weak.clone();
+        let shared: Shared = Rc::clone(&shared);
+        folder_picker::pick(&window, move |folder: PathBuf| {
+            keep_folder(&weak, &shared, index, Some(folder));
+        });
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_folder_reset(move |index: i32| keep_folder(&weak, &shared, index, None));
+}
+
+/// Gives the terminal the folder where a shell starts.
+fn keep_folder(window: &Weak<AppWindow>, terminal: &Shared, index: i32, folder: Option<PathBuf>) {
+    let Some(opened) = window.upgrade() else {
+        return;
+    };
+    act(window, terminal, |terminal: &mut Terminal| {
+        terminal.set_start_folder(&opened, index.max(0) as usize, folder);
+    });
 }
 
 /// Redraws when the shell draws or the window changes size.

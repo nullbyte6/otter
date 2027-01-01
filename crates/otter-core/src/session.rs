@@ -1,6 +1,7 @@
 //! A shell running inside a Windows pseudoconsole.
 
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -12,14 +13,19 @@ use vte::Parser;
 use crate::screen::{Screen, Snapshot};
 use crate::view::Position;
 
-/// Program that a session runs.
-const SHELL: &str = "pwsh.exe";
-
 /// Bytes read from the shell at once.
 const READ_SIZE: usize = 4096;
 
 /// Failure while starting or resizing a session.
 type Failure = Box<dyn std::error::Error + Send + Sync>;
+
+/// What a session runs: a program with its arguments, in a folder or, without one, in the
+/// folder of the caller.
+pub struct Launch {
+    pub program: String,
+    pub arguments: Vec<String>,
+    pub folder: Option<PathBuf>,
+}
 
 /// A running shell and the screen that it draws.
 pub struct Session {
@@ -34,14 +40,19 @@ impl Session {
     ///
     /// `on_change` runs after the shell draws and `on_exit` after it ends, both on other threads.
     pub fn start(
+        launch: &Launch,
         columns: usize,
         rows: usize,
         on_change: impl Fn() + Send + 'static,
         on_exit: impl FnOnce() + Send + 'static,
     ) -> Result<Self, Failure> {
         let pair: PtyPair = native_pty_system().openpty(pty_size(columns, rows))?;
-        let mut command: CommandBuilder = CommandBuilder::new(SHELL);
-        command.cwd(std::env::current_dir()?);
+        let mut command: CommandBuilder = CommandBuilder::new(&launch.program);
+        command.args(&launch.arguments);
+        match &launch.folder {
+            Some(folder) => command.cwd(folder),
+            None => command.cwd(std::env::current_dir()?),
+        }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         let mut child: Box<dyn Child + Send + Sync> = pair.slave.spawn_command(command)?;
