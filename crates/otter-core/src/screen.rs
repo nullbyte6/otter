@@ -27,7 +27,6 @@ pub struct Snapshot {
     pub cursor_row: usize,
     pub cursor_visible: bool,
     pub cursor_shape: CursorShape,
-    pub application_cursor_keys: bool,
 }
 
 /// Position and style of what is written next.
@@ -102,8 +101,12 @@ impl Screen {
             cursor_row: self.cursor.row,
             cursor_visible: self.cursor_visible,
             cursor_shape: self.cursor_shape,
-            application_cursor_keys: self.application_cursor_keys,
         }
+    }
+
+    /// Whether the running program asked for the other sequences of the arrows.
+    pub fn application_cursor_keys(&self) -> bool {
+        self.application_cursor_keys
     }
 
     /// Takes the answers that the shell is waiting for.

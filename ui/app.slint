@@ -15,7 +15,7 @@ export component AppWindow inherits Window {
     in property <length> cursor-height;
     in property <bool> cursor-shown;
 
-    callback key-typed(text: string, control: bool, alt: bool);
+    callback key-typed(text: string, control: bool, alt: bool, shift: bool);
     callback resized();
     callback refresh();
 
@@ -39,7 +39,12 @@ export component AppWindow inherits Window {
 
     keyboard := FocusScope {
         key-pressed(event) => {
-            root.key-typed(event.text, event.modifiers.control, event.modifiers.alt);
+            root.key-typed(
+                event.text,
+                event.modifiers.control,
+                event.modifiers.alt,
+                event.modifiers.shift,
+            );
             accept
         }
     }

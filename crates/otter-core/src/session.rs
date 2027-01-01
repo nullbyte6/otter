@@ -73,6 +73,11 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the running program asked for the other sequences of the arrows.
+    pub fn application_cursor_keys(&self) -> bool {
+        lock(&self.screen).application_cursor_keys()
+    }
+
     /// Copies what the screen shows.
     pub fn snapshot(&self) -> Snapshot {
         lock(&self.screen).snapshot()

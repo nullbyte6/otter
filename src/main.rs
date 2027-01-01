@@ -13,6 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use keyboard::Modifiers;
 use layout::CellSize;
 use otter_core::{CursorShape, Session, Snapshot};
 use renderer::Renderer;
@@ -54,13 +55,21 @@ fn main() -> Result<(), Failure> {
 /// Sends what is typed to the shell.
 fn connect_keyboard(window: &AppWindow, terminal: &Shared) {
     let terminal: Shared = Rc::clone(terminal);
-    window.on_key_typed(move |text: SharedString, control: bool, alt: bool| {
-        if let Some(terminal) = terminal.borrow().as_ref() {
-            terminal
-                .session
-                .send(&keyboard::encode(&text, control, alt));
-        }
-    });
+    window.on_key_typed(
+        move |text: SharedString, control: bool, alt: bool, shift: bool| {
+            if let Some(terminal) = terminal.borrow().as_ref() {
+                let modifiers: Modifiers = Modifiers {
+                    control,
+                    alt,
+                    shift,
+                };
+                let application_cursor: bool = terminal.session.application_cursor_keys();
+                terminal
+                    .session
+                    .send(&keyboard::encode(&text, modifiers, application_cursor));
+            }
+        },
+    );
 }
 
 /// Redraws when the shell draws or the window changes size.

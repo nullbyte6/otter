@@ -2,41 +2,132 @@
 
 use slint::platform::Key;
 
+/// Modifier keys held during a key press.
+#[derive(Clone, Copy)]
+pub struct Modifiers {
+    pub control: bool,
+    pub alt: bool,
+    pub shift: bool,
+}
+
+impl Modifiers {
+    /// Number that stands for the held keys inside a sequence, 1 when there are none.
+    fn code(self) -> u8 {
+        1 + u8::from(self.shift) + 2 * u8::from(self.alt) + 4 * u8::from(self.control)
+    }
+}
+
+/// How the sequence of a special key is written.
+#[derive(Clone, Copy)]
+enum Sequence {
+    /// An arrow, Home or End, named by its last letter.
+    Cursor(char),
+    /// One of the first four function keys.
+    Function(char),
+    /// A key named by a number followed by a tilde.
+    Numbered(u8),
+}
+
 /// Bytes for a key press, empty for keys that send nothing.
-pub fn encode(text: &str, control: bool, alt: bool) -> Vec<u8> {
+///
+/// `application_cursor` is the mode in which full screen programs ask for other arrows.
+pub fn encode(text: &str, modifiers: Modifiers, application_cursor: bool) -> Vec<u8> {
     let Some(character) = text.chars().next() else {
         return Vec::new();
     };
     if let Some(sequence) = special_key(character) {
-        return sequence.to_vec();
+        return write_sequence(sequence, modifiers, application_cursor);
+    }
+    if let Some(bytes) = editing_key(character, modifiers) {
+        return bytes;
     }
     if is_modifier(character) {
         return Vec::new();
     }
-    if control && !alt && character.is_ascii_alphabetic() {
-        return vec![character.to_ascii_lowercase() as u8 & 0x1f];
-    }
-    text.as_bytes().to_vec()
+    typed_text(text, character, modifiers)
 }
 
-/// Sequence of a key that does not send its own text.
-fn special_key(character: char) -> Option<&'static [u8]> {
-    let keys: [(Key, &[u8]); 11] = [
-        (Key::Return, b"\r"),
-        (Key::Backspace, b"\x7f"),
-        (Key::Delete, b"\x1b[3~"),
-        (Key::UpArrow, b"\x1b[A"),
-        (Key::DownArrow, b"\x1b[B"),
-        (Key::RightArrow, b"\x1b[C"),
-        (Key::LeftArrow, b"\x1b[D"),
-        (Key::Home, b"\x1b[H"),
-        (Key::End, b"\x1b[F"),
-        (Key::PageUp, b"\x1b[5~"),
-        (Key::PageDown, b"\x1b[6~"),
+/// Sequence of an arrow, function or navigation key.
+fn special_key(character: char) -> Option<Sequence> {
+    let keys: [(Key, Sequence); 22] = [
+        (Key::UpArrow, Sequence::Cursor('A')),
+        (Key::DownArrow, Sequence::Cursor('B')),
+        (Key::RightArrow, Sequence::Cursor('C')),
+        (Key::LeftArrow, Sequence::Cursor('D')),
+        (Key::Home, Sequence::Cursor('H')),
+        (Key::End, Sequence::Cursor('F')),
+        (Key::F1, Sequence::Function('P')),
+        (Key::F2, Sequence::Function('Q')),
+        (Key::F3, Sequence::Function('R')),
+        (Key::F4, Sequence::Function('S')),
+        (Key::Insert, Sequence::Numbered(2)),
+        (Key::Delete, Sequence::Numbered(3)),
+        (Key::PageUp, Sequence::Numbered(5)),
+        (Key::PageDown, Sequence::Numbered(6)),
+        (Key::F5, Sequence::Numbered(15)),
+        (Key::F6, Sequence::Numbered(17)),
+        (Key::F7, Sequence::Numbered(18)),
+        (Key::F8, Sequence::Numbered(19)),
+        (Key::F9, Sequence::Numbered(20)),
+        (Key::F10, Sequence::Numbered(21)),
+        (Key::F11, Sequence::Numbered(23)),
+        (Key::F12, Sequence::Numbered(24)),
     ];
     keys.into_iter()
-        .find(|(key, _): &(Key, &[u8])| char::from(*key) == character)
-        .map(|(_, sequence): (Key, &[u8])| sequence)
+        .find(|(key, _): &(Key, Sequence)| char::from(*key) == character)
+        .map(|(_, sequence): (Key, Sequence)| sequence)
+}
+
+/// Writes the sequence of a special key with the held modifiers.
+fn write_sequence(sequence: Sequence, modifiers: Modifiers, application_cursor: bool) -> Vec<u8> {
+    let code: u8 = modifiers.code();
+    let text: String = match sequence {
+        Sequence::Cursor(letter) if code == 1 && application_cursor => format!("\x1bO{letter}"),
+        Sequence::Cursor(letter) if code == 1 => format!("\x1b[{letter}"),
+        Sequence::Function(letter) if code == 1 => format!("\x1bO{letter}"),
+        Sequence::Cursor(letter) | Sequence::Function(letter) => {
+            format!("\x1b[1;{code}{letter}")
+        }
+        Sequence::Numbered(number) if code == 1 => format!("\x1b[{number}~"),
+        Sequence::Numbered(number) => format!("\x1b[{number};{code}~"),
+    };
+    text.into_bytes()
+}
+
+/// Bytes of Enter, Backspace and the backwards Tab.
+fn editing_key(character: char, modifiers: Modifiers) -> Option<Vec<u8>> {
+    let is = |key: Key| char::from(key) == character;
+    let bytes: &[u8] = if is(Key::Return) {
+        b"\r"
+    } else if is(Key::Backspace) && modifiers.control {
+        b"\x08"
+    } else if is(Key::Backspace) {
+        b"\x7f"
+    } else if is(Key::Backtab) || (is(Key::Tab) && modifiers.shift) {
+        b"\x1b[Z"
+    } else {
+        return None;
+    };
+    Some(bytes.to_vec())
+}
+
+/// Bytes of a key that writes text, changed by Control or Alt.
+///
+/// Control with Alt is how AltGr arrives, so that combination keeps the text.
+fn typed_text(text: &str, character: char, modifiers: Modifiers) -> Vec<u8> {
+    if modifiers.control && !modifiers.alt {
+        if character.is_ascii_alphabetic() || ['[', '\\', ']'].contains(&character) {
+            return vec![character.to_ascii_lowercase() as u8 & 0x1f];
+        }
+        if character == ' ' {
+            return vec![0];
+        }
+    }
+    let mut bytes: Vec<u8> = text.as_bytes().to_vec();
+    if modifiers.alt && !modifiers.control {
+        bytes.insert(0, 0x1b);
+    }
+    bytes
 }
 
 /// Whether the character stands for a modifier key pressed on its own.
