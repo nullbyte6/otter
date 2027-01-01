@@ -126,7 +126,7 @@ impl Settings {
 
 /// Where the settings are kept.
 fn settings_file() -> Option<PathBuf> {
-    dirs::config_dir().map(|folder: PathBuf| folder.join("Otter").join("settings.json"))
+    dirs::home_dir().map(|folder: PathBuf| folder.join(".otter").join("settings.json"))
 }
 
 /// Replaces a font that is not among the installed ones with the first of them.

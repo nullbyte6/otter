@@ -4,6 +4,7 @@
 
 - Add the settings panel, with theme, accent color, corner roundness, fonts and text sizes.
 - Add animations, which the settings can turn off.
+- Fix the settings location, which is now `.otter` in the user folder.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.
