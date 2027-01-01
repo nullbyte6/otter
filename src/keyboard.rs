@@ -33,6 +33,10 @@ pub enum Command {
     NextPrompt,
     CopyOutput,
     History,
+    Links,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
 }
 
 /// Command of a key press, if it is a shortcut of the terminal.
@@ -48,6 +52,10 @@ pub fn command(text: &str, modifiers: Modifiers, has_selection: bool) -> Option<
         'f' | '\u{6}' if control && modifiers.shift => Some(Command::Search),
         'o' | '\u{f}' if control && modifiers.shift => Some(Command::CopyOutput),
         'h' | '\u{8}' if control && modifiers.shift => Some(Command::History),
+        'l' | '\u{c}' if control && modifiers.shift => Some(Command::Links),
+        '+' | '=' if control => Some(Command::ZoomIn),
+        '-' | '_' | '\u{1f}' if control => Some(Command::ZoomOut),
+        '0' if control => Some(Command::ZoomReset),
         _ if control && modifiers.shift && is(Key::UpArrow) => Some(Command::PreviousPrompt),
         _ if control && modifiers.shift && is(Key::DownArrow) => Some(Command::NextPrompt),
         _ if control && modifiers.shift && (is(Key::Tab) || is(Key::Backtab)) => {
@@ -177,6 +185,6 @@ fn typed_text(text: &str, character: char, modifiers: Modifiers) -> Vec<u8> {
 }
 
 /// Whether the character stands for a modifier key pressed on its own.
-fn is_modifier(character: char) -> bool {
+pub fn is_modifier(character: char) -> bool {
     ('\u{10}'..='\u{18}').contains(&character)
 }

@@ -16,19 +16,23 @@ use crate::colors::{Rgb, Scheme};
 use crate::history::{self, History};
 use crate::keyboard::{self, Command, Modifiers};
 use crate::layout::CellSize;
+use crate::links::{self, Link};
 use crate::profiles::{self, Profile};
 use crate::renderer::{Highlight, Renderer};
 use crate::search::Search;
 use crate::selection::Selection;
 use crate::settings::{Fonts, Settings};
 use crate::tabs::{self, Tab};
-use crate::{AppWindow, DurationLabel, Setting, TabInfo};
+use crate::{AppWindow, DurationLabel, LinkLabel, Setting, TabInfo};
 
 /// Lines that one step of the mouse wheel moves.
 const WHEEL_LINES: isize = 3;
 
 /// Lines of a pasted text that the warning shows.
 const PREVIEW_LINES: usize = 8;
+
+/// Size of the code until the user changes it, in logical pixels.
+const DEFAULT_TERMINAL_SIZE: i32 = 15;
 
 /// Columns and rows of the grid until the window is measured.
 const INITIAL_SIZE: (usize, usize) = (80, 24);
@@ -50,6 +54,7 @@ pub struct Terminal {
     pending_scroll: isize,
     search: Search,
     history: History,
+    links: Vec<Link>,
     held_paste: Option<(i32, String)>,
     selecting: bool,
     size: (usize, usize),
@@ -87,6 +92,7 @@ impl Terminal {
             pending_scroll: 0,
             search: Search::default(),
             history: History::default(),
+            links: Vec::new(),
             held_paste: None,
             selecting: false,
             size: INITIAL_SIZE,
@@ -149,11 +155,16 @@ impl Terminal {
         if let Some(index) = self.index_of(id) {
             self.active = index;
             self.selecting = false;
+            self.links.clear();
         }
     }
 
     /// Runs the command of a key press, or sends the key to the shell.
     pub fn press(&mut self, text: &str, modifiers: Modifiers) {
+        if !self.links.is_empty() {
+            self.choose_link(text);
+            return;
+        }
         match keyboard::command(text, modifiers, self.marked().is_some()) {
             Some(command) => self.run(command),
             None => self.type_key(text, modifiers),
@@ -333,6 +344,7 @@ impl Terminal {
         show_cursor(window, &snapshot, self.renderer.cell());
         show_failures(window, &snapshot, self.renderer.cell());
         show_durations(window, &snapshot, self.renderer.cell());
+        show_links(window, &self.links, &snapshot, self.renderer.cell());
     }
 
     /// Runs a shortcut of the terminal.
@@ -359,7 +371,45 @@ impl Terminal {
             Command::NextPrompt => self.jump_to_prompt(true),
             Command::CopyOutput => self.copy_output(),
             Command::History => self.open_history(),
+            Command::Links => self.show_link_letters(),
+            Command::ZoomIn => self.zoom(self.settings.terminal_size + 1),
+            Command::ZoomOut => self.zoom(self.settings.terminal_size - 1),
+            Command::ZoomReset => self.zoom(DEFAULT_TERMINAL_SIZE),
         }
+    }
+
+    /// Changes the size of the code, which is kept like any other setting.
+    fn zoom(&mut self, size: i32) {
+        if let Some(window) = self.window.upgrade() {
+            self.change_setting(&window, Setting::TerminalSize, size);
+        }
+    }
+
+    /// Puts a letter on each link of the screen, and waits for one of them.
+    fn show_link_letters(&mut self) {
+        if let Some(tab) = self.tabs.get(self.active) {
+            self.links = links::find(&tab.session.snapshot(false));
+        }
+    }
+
+    /// Opens the link of a typed letter. Any other key only takes the letters away.
+    fn choose_link(&mut self, text: &str) {
+        let Some(typed) = text.chars().next() else {
+            return;
+        };
+        if keyboard::is_modifier(typed) {
+            return;
+        }
+        let chosen: Option<&Link> = self
+            .links
+            .iter()
+            .find(|link: &&Link| link.letter == typed.to_ascii_lowercase());
+        if let Some(link) = chosen
+            && let Err(error) = links::open(&link.address)
+        {
+            eprintln!("Otter could not open the link: {error}");
+        }
+        self.links.clear();
     }
 
     /// Opens the panel of the saved commands, which takes the keyboard.
@@ -643,6 +693,22 @@ fn show_failures(window: &AppWindow, snapshot: &Snapshot, cell: CellSize) {
         .collect();
     window.set_failed_rows(ModelRc::new(VecModel::from(tops)));
     window.set_row_height(cell.height);
+}
+
+/// Writes the letter of each link that is on the visible lines.
+fn show_links(window: &AppWindow, links: &[Link], snapshot: &Snapshot, cell: CellSize) {
+    let labels: Vec<LinkLabel> = links
+        .iter()
+        .filter_map(|link: &Link| {
+            let row: usize = link.start.line.checked_sub(snapshot.first_line)?;
+            (row < snapshot.lines.len()).then(|| LinkLabel {
+                left: link.start.column as f32 * cell.width,
+                top: row as f32 * cell.height,
+                letter: link.letter.to_string().into(),
+            })
+        })
+        .collect();
+    window.set_link_labels(ModelRc::new(VecModel::from(labels)));
 }
 
 /// Places the cursor over its cell with its shape.

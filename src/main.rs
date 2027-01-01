@@ -10,6 +10,7 @@ mod fonts;
 mod history;
 mod keyboard;
 mod layout;
+mod links;
 mod profiles;
 mod quads;
 mod renderer;

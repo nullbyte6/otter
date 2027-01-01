@@ -18,6 +18,13 @@ export struct DurationLabel {
     text: string,
 }
 
+/// The letter that opens a link, placed over its start.
+export struct LinkLabel {
+    left: length,
+    top: length,
+    letter: string,
+}
+
 /// Main window.
 export component AppWindow inherits Window {
     title: "Otter";
@@ -55,6 +62,7 @@ export component AppWindow inherits Window {
     in property <[length]> failed-rows;
     in property <length> row-height;
     in property <[DurationLabel]> durations;
+    in property <[LinkLabel]> link-labels;
     in-out property <bool> history-open;
     in property <[HistoryEntry]> history-entries;
     in property <int> history-selected;
@@ -222,6 +230,23 @@ export component AppWindow inherits Window {
             text: duration.text;
             color: Look.muted;
             font-size: Look.text-size - 2px;
+        }
+
+        for link in root.link-labels: Rectangle {
+            x: root.margin + link.left;
+            y: root.margin + link.top;
+            width: 18px * Look.scale;
+            height: root.row-height;
+            border-radius: 4px * Look.roundness;
+            background: Look.accent;
+
+            Label {
+                width: parent.width;
+                height: parent.height;
+                text: link.letter;
+                color: Look.background;
+                horizontal-alignment: center;
+            }
         }
 
         mouse := TouchArea {
