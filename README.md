@@ -34,7 +34,7 @@ distributions.
 - **Safe pasting:** a text that would run several lines is shown before it is pasted.
 - **Keyboard first:** a command palette, letters that open links, and settings you move through
   with the arrows.
-- **Color themes:** Catppuccin, Dracula, Gruvbox, Nord, Tokyo Night, Solarized or your own,
+- **Color themes:** 18 included, such as Catppuccin, Nord or Tokyo Night, and your own,
   fading from one to another.
 - **Make it yours:** five app themes, accent colors, fonts, roundness, padding, animations and a
   toolbar you rearrange by holding `Alt`.
