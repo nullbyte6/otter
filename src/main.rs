@@ -68,6 +68,7 @@ fn main() -> Result<(), Failure> {
     connect_paste(&window, &terminal);
     connect_history(&window, &terminal);
     connect_palette(&window, &terminal);
+    connect_blocks(&window, &terminal);
     update::remove_replaced();
     update::connect(&window);
     toolbar::connect(&window);
@@ -320,6 +321,17 @@ fn connect_palette(window: &AppWindow, terminal: &Shared) {
                 terminal.color_palette(&window, index, &digits);
             });
         }
+    });
+}
+
+/// Opens and closes the commands as Alt is held and released.
+fn connect_blocks(window: &AppWindow, terminal: &Shared) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_block_peeked(move |open: bool| {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.peek_block(open);
+        });
     });
 }
 

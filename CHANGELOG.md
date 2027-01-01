@@ -2,6 +2,8 @@
 
 ## v27.01 - 2027-01-01
 
+- Update the commands, which holding Alt now selects until it is released.
+- Update the arrangement of the toolbar, which now takes holding Control for two seconds.
 - Add the selection of commands from the keyboard, to run, edit, copy or fold them.
 - Add the logo of Otter, which covers the window while it loads.
 - Add the settings panel, with theme, accent color, corner roundness, fonts and text sizes.

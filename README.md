@@ -37,7 +37,7 @@ distributions.
 - **Color themes:** 18 included, such as Catppuccin, Nord or Tokyo Night, and your own,
   fading from one to another.
 - **Make it yours:** five app themes, accent colors, fonts, roundness, padding, animations and a
-  toolbar you rearrange by holding `Alt`.
+  toolbar you rearrange by holding `Ctrl`.
 - **Stay up to date:** the **Updates?** button of the settings installs the latest release.
 
 Command blocks and the history work in PowerShell 7 and Git Bash.
@@ -62,11 +62,13 @@ Command blocks and the history work in PowerShell 7 and Git Bash.
 | `Ctrl` + `Shift` + `C` | Copy |
 | `Ctrl` + `V` / `Shift` + `Insert` | Paste |
 | `Shift` + `PageUp` / `PageDown` | Scroll a page |
-| `Alt`, held for a second | Drag the pieces of the toolbar |
+| `Alt`, held | Select commands, until it is released |
+| `Ctrl`, held for two seconds | Drag the pieces of the toolbar |
 
 With a command selected, `Up` and `Down` move between commands, `Enter` writes it at the
 prompt, `R` runs it again, `C` copies it, `O` copies its output, `Space` folds its output
-and `Esc` leaves.
+and `Esc` leaves. Holding `Alt` selects the newest command too: the same keys work while it
+is held, with `F` to fold, and releasing it leaves.
 
 While a full screen program such as an editor is open, `Ctrl` + `K`, `Ctrl` + `T` and
 `Ctrl` + `W` belong to it; add `Shift` to `T` or `W` to open or close a tab.

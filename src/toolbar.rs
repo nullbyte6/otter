@@ -1,4 +1,4 @@
-//! Order of the pieces of the toolbar, which the user drags while holding Alt, kept in the
+//! Order of the pieces of the toolbar, which the user drags while holding Control, kept in the
 //! layout file.
 
 use std::cell::RefCell;
