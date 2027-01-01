@@ -325,7 +325,7 @@ export component AppWindow inherits Window {
             x: parent.width - self.width - 8px;
             y: root.search-open ? 8px : -self.height;
             opacity: root.search-open ? 1 : 0;
-            visible: self.opacity > 0;
+            visible: root.search-open || self.opacity > 0;
             count: root.search-count;
             animate y, opacity { duration: Look.calm; easing: ease-out; }
             edited(query) => { root.search-edited(query); }
@@ -339,7 +339,7 @@ export component AppWindow inherits Window {
             x: (parent.width - self.width) / 2;
             y: root.history-open ? 8px : -self.height;
             opacity: root.history-open ? 1 : 0;
-            visible: self.opacity > 0;
+            visible: root.history-open || self.opacity > 0;
             entries: root.history-entries;
             selected: root.history-selected;
             output: root.history-output;
@@ -355,7 +355,7 @@ export component AppWindow inherits Window {
             x: (parent.width - self.width) / 2;
             y: root.paste-open ? 8px : -self.height;
             opacity: root.paste-open ? 1 : 0;
-            visible: self.opacity > 0;
+            visible: root.paste-open || self.opacity > 0;
             preview: root.paste-preview;
             lines: root.paste-lines;
             animate y, opacity { duration: Look.calm; easing: ease-out; }
@@ -371,7 +371,7 @@ export component AppWindow inherits Window {
             x: root.settings-open ? parent.width - self.width - 8px : parent.width;
             y: 8px;
             height: parent.height - 16px;
-            visible: self.x < parent.width;
+            visible: root.settings-open || self.x < parent.width;
             values: root.settings;
             accents: root.accents;
             interface-fonts: root.interface-fonts;
@@ -390,7 +390,7 @@ export component AppWindow inherits Window {
         x: clamp(bar.shells-x, 8px, root.width - self.width - 8px);
         y: bar.height + (root.shells-open ? 4px : -8px);
         opacity: root.shells-open ? 1 : 0;
-        visible: self.opacity > 0;
+        visible: root.shells-open || self.opacity > 0;
         profiles: root.profiles;
         animate y, opacity { duration: Look.calm; easing: ease-out; }
         chosen(index) => {
