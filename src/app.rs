@@ -11,11 +11,12 @@ use otter_core::{CursorShape, Launch, Position, Session, Snapshot};
 use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel, Weak};
 
 use crate::appearance;
-use crate::colors::Scheme;
+use crate::colors::{Rgb, Scheme};
 use crate::keyboard::{self, Command, Modifiers};
 use crate::layout::CellSize;
 use crate::profiles::{self, Profile};
-use crate::renderer::Renderer;
+use crate::renderer::{Highlight, Renderer};
+use crate::search::Search;
 use crate::selection::Selection;
 use crate::settings::{Fonts, Settings};
 use crate::tabs::{self, Tab};
@@ -42,6 +43,7 @@ pub struct Terminal {
     fonts: Fonts,
     profiles: Vec<Profile>,
     pending_scroll: isize,
+    search: Search,
     selecting: bool,
     size: (usize, usize),
     first_line: usize,
@@ -76,6 +78,7 @@ impl Terminal {
             fonts,
             profiles,
             pending_scroll: 0,
+            search: Search::default(),
             selecting: false,
             size: INITIAL_SIZE,
             first_line: 0,
@@ -202,6 +205,22 @@ impl Terminal {
         self.scroll(lines);
     }
 
+    /// Looks for a text in the history of the active tab.
+    pub fn look_for(&mut self, query: &str) {
+        self.pending_scroll = 0;
+        if let Some(tab) = self.tabs.get(self.active) {
+            self.search.look_for(query, &tab.session);
+        }
+    }
+
+    /// Goes to a newer match of the search, or to an older one when negative.
+    pub fn step_search(&mut self, places: isize) {
+        self.pending_scroll = 0;
+        if let Some(tab) = self.tabs.get(self.active) {
+            self.search.step(places, &tab.session);
+        }
+    }
+
     /// Applies a change of the settings panel and saves it.
     pub fn change_setting(&mut self, window: &AppWindow, setting: Setting, value: i32) {
         self.settings
@@ -237,13 +256,17 @@ impl Terminal {
             return;
         };
         window.set_active_tab(tab.id);
+        if window.get_search_open() {
+            self.search.refresh(&tab.session);
+            window.set_search_count(self.search.count().into());
+        }
         let snapshot: Snapshot = tab.session.snapshot();
         let scheme: Scheme = Scheme::new(self.settings.appearance, appearance::accent(window));
         self.first_line = snapshot.first_line;
-        let marked: Option<(Position, Position)> = self.marked();
+        let highlights: Vec<Highlight> = self.highlights(window.get_search_open(), &scheme);
         match self.renderer.draw(
             &snapshot,
-            marked,
+            &highlights,
             &scheme,
             pixels.width,
             pixels.height,
@@ -274,7 +297,37 @@ impl Terminal {
             }
             Command::NextTab => self.step_tab(1),
             Command::PreviousTab => self.step_tab(-1),
+            Command::Search => self.open_search(),
         }
+    }
+
+    /// Opens the search bar, which takes the keyboard.
+    fn open_search(&self) {
+        if let Some(window) = self.window.upgrade() {
+            window.set_search_open(true);
+        }
+    }
+
+    /// The ranges to highlight: the places found while searching, then the selection.
+    fn highlights(&self, searching: bool, scheme: &Scheme) -> Vec<Highlight> {
+        let mut highlights: Vec<Highlight> = Vec::new();
+        if searching {
+            highlights.extend(self.search.matches().map(
+                |(range, current): ((Position, Position), bool)| {
+                    let color: Rgb = if current {
+                        scheme.selection
+                    } else {
+                        scheme.found
+                    };
+                    (range, color)
+                },
+            ));
+        }
+        highlights.extend(
+            self.marked()
+                .map(|range: (Position, Position)| (range, scheme.selection)),
+        );
+        highlights
     }
 
     /// Shows the tab some places away, going around the ends.

@@ -121,6 +121,16 @@ impl Session {
         lock(&self.screen).text_between(start, end)
     }
 
+    /// Places of the history and the screen where a text appears, from the oldest.
+    pub fn find(&self, query: &str) -> Vec<(Position, Position)> {
+        lock(&self.screen).find(query)
+    }
+
+    /// Moves the view so that a line is seen.
+    pub fn reveal(&self, line: usize) {
+        lock(&self.screen).reveal(line);
+    }
+
     /// Title that the running program gave, empty when it gave none.
     pub fn title(&self) -> String {
         lock(&self.screen).title.clone()

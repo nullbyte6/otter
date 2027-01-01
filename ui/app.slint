@@ -5,6 +5,7 @@ import { Look } from "look.slint";
 import { FlatButton, Label, OptionRow } from "controls.slint";
 import { Setting, SettingsPanel, SettingsView } from "settings.slint";
 import { UpdateStage, Updates } from "updates.slint";
+import { SearchBar } from "search.slint";
 
 export { Look, Setting, SettingsView, UpdateStage, Updates }
 
@@ -111,7 +112,11 @@ export component AppWindow inherits Window {
     property <length> margin: root.settings.padding * 1px;
 
     in-out property <bool> settings-open;
+    in-out property <bool> search-open;
+    in property <string> search-count;
 
+    callback search-edited(query: string);
+    callback search-stepped(places: int);
     callback key-typed(text: string, control: bool, alt: bool, shift: bool);
     callback resized();
     callback refresh();
@@ -134,6 +139,16 @@ export component AppWindow inherits Window {
     out property <length> view-height: max(0px, view.height - 2 * root.margin);
 
     property <bool> switching;
+
+    changed search-open => {
+        if (root.search-open) {
+            root.settings-open = false;
+            search.take-keyboard();
+        } else {
+            keyboard.focus();
+            root.refresh();
+        }
+    }
 
     changed view-width => { root.resized(); }
     changed view-height => { root.resized(); }
@@ -269,6 +284,7 @@ export component AppWindow inherits Window {
     view := Rectangle {
         y: bar.height;
         height: root.height - bar.height;
+        clip: true;
 
         Rectangle {
             x: root.margin;
@@ -303,6 +319,7 @@ export component AppWindow inherits Window {
             pointer-event(event) => {
                 if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                     root.settings-open = false;
+                    keyboard.focus();
                     root.pressed(self.mouse-x - root.margin, self.mouse-y - root.margin);
                 } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
                     root.released();
@@ -317,6 +334,18 @@ export component AppWindow inherits Window {
                 root.wheeled(event.delta-y);
                 accept
             }
+        }
+
+        search := SearchBar {
+            x: parent.width - self.width - 8px;
+            y: root.search-open ? 8px : -self.height;
+            opacity: root.search-open ? 1 : 0;
+            visible: self.opacity > 0;
+            count: root.search-count;
+            animate y, opacity { duration: Look.calm; easing: ease-out; }
+            edited(query) => { root.search-edited(query); }
+            stepped(places) => { root.search-stepped(places); }
+            closed => { root.search-open = false; }
         }
 
         SettingsPanel {

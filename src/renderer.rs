@@ -16,6 +16,9 @@ use crate::layout::{self, CellSize, Glyphs, Piece};
 use crate::quads::{Quad, Quads};
 use crate::settings::{Fonts, INTERFACE_FONTS, TERMINAL_FONTS};
 
+/// Cells from one position to another and the color behind them.
+pub type Highlight = ((Position, Position), Rgb);
+
 /// Height of a line for each pixel of font size.
 const LINE_RATIO: f32 = 1.27;
 
@@ -109,12 +112,12 @@ impl Renderer {
         self.cell
     }
 
-    /// Draws the lines and the selection into a new texture of the given size in physical
+    /// Draws the lines and the highlighted ranges into a new texture of the given size in physical
     /// pixels.
     pub fn draw(
         &mut self,
         snapshot: &Snapshot,
-        marked: Option<(Position, Position)>,
+        highlights: &[Highlight],
         scheme: &Scheme,
         width: u32,
         height: u32,
@@ -128,8 +131,8 @@ impl Renderer {
         self.shape(&pieces);
         self.prepare(&pieces, cell, width, height, scale)?;
         let mut backgrounds: Vec<Quad> = layout::quads(&snapshot.lines, cell, scheme);
-        if let Some(marked) = marked {
-            backgrounds.extend(layout::selection_quads(snapshot, marked, cell, scheme));
+        for (range, color) in highlights {
+            backgrounds.extend(layout::range_quads(snapshot, *range, cell, *color));
         }
         let texture: wgpu::Texture = self.create_texture(width, height);
         self.paint(&texture, &backgrounds, scheme.background)?;

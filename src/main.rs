@@ -12,6 +12,7 @@ mod layout;
 mod profiles;
 mod quads;
 mod renderer;
+mod search;
 mod selection;
 mod settings;
 mod tabs;
@@ -51,6 +52,7 @@ fn main() -> Result<(), Failure> {
     connect_tabs(&window, &terminal);
     connect_settings(&window, &terminal);
     connect_profiles(&window, &terminal);
+    connect_search(&window, &terminal);
     update::remove_replaced();
     update::connect(&window);
     connect_drawing(&window, &terminal, &pending);
@@ -205,6 +207,24 @@ fn keep_folder(window: &Weak<AppWindow>, terminal: &Shared, index: i32, folder: 
     };
     act(window, terminal, |terminal: &mut Terminal| {
         terminal.set_start_folder(&opened, index.max(0) as usize, folder);
+    });
+}
+
+/// Hands what the search bar asks to the terminal.
+fn connect_search(window: &AppWindow, terminal: &Shared) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_search_edited(move |query: SharedString| {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.look_for(&query);
+        });
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_search_stepped(move |places: i32| {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.step_search(places as isize);
+        });
     });
 }
 

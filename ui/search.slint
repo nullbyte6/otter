@@ -1,0 +1,130 @@
+//! The bar that looks for a text in the history.
+
+import { Look } from "look.slint";
+import { FlatButton, Label } from "controls.slint";
+
+/// A small button of the bar with a drawing.
+component BarButton inherits FlatButton {
+    in property <string> label;
+    in property <string> drawing;
+
+    width: 26px * Look.scale;
+    height: 26px * Look.scale;
+    accessible-role: button;
+    accessible-label: root.label;
+
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 18px * Look.scale;
+        height: self.width;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.drawing;
+        stroke: Look.text;
+        stroke-width: 1.5px;
+        fill: transparent;
+    }
+}
+
+/// Field of the searched text, how many places hold it and the buttons that go over them.
+export component SearchBar inherits Rectangle {
+    in property <string> count;
+
+    callback edited(query: string);
+    callback stepped(places: int);
+    callback closed();
+
+    public function take-keyboard() {
+        input.focus();
+        input.select-all();
+    }
+
+    width: 320px * Look.scale;
+    height: 40px * Look.scale;
+    background: Look.bar;
+    border-radius: 10px * Look.roundness;
+    border-width: 1px;
+    border-color: Look.outline;
+
+    TouchArea { }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 6px;
+        spacing: 4px;
+
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+
+            Label {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                text: @tr("Search");
+                color: Look.muted;
+                visible: input.text == "";
+            }
+
+            input := TextInput {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                color: Look.text;
+                font-size: Look.text-size;
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Look.accent.with-alpha(0.4);
+                selection-foreground-color: Look.text;
+                edited => { root.edited(self.text); }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.closed();
+                        return accept;
+                    }
+                    if (event.text == Key.Return) {
+                        root.stepped(event.modifiers.shift ? 1 : -1);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+        }
+
+        Label {
+            text: root.count;
+            color: Look.muted;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            BarButton {
+                label: @tr("Older match");
+                drawing: "M 6 15 L 12 9 L 18 15";
+                clicked => { root.stepped(-1); }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            BarButton {
+                label: @tr("Newer match");
+                drawing: "M 6 9 L 12 15 L 18 9";
+                clicked => { root.stepped(1); }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            BarButton {
+                label: @tr("Close search");
+                drawing: "M 6 6 L 18 18 M 18 6 L 6 18";
+                clicked => { root.closed(); }
+            }
+        }
+    }
+}

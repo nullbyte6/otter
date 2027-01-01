@@ -74,7 +74,7 @@ impl Screen {
     }
 
     /// A line of the history or of the screen, counted from the oldest kept.
-    fn line(&self, index: usize) -> Option<&Vec<Cell>> {
+    pub(crate) fn line(&self, index: usize) -> Option<&Vec<Cell>> {
         match index.checked_sub(self.history.len()) {
             Some(row) => self.lines.get(row),
             None => self.history.get(index),

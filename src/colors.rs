@@ -10,6 +10,7 @@ pub struct Scheme {
     pub foreground: Rgb,
     pub background: Rgb,
     pub selection: Rgb,
+    pub found: Rgb,
     basic: [Rgb; 16],
 }
 
@@ -27,6 +28,7 @@ impl Scheme {
             foreground,
             background,
             selection: mix(accent, background),
+            found: mix(mix(accent, background), background),
             basic,
         }
     }

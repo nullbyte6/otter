@@ -4,6 +4,7 @@ mod cell;
 mod history;
 mod perform;
 mod screen;
+mod search;
 mod session;
 mod style;
 mod view;

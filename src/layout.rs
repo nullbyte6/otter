@@ -99,12 +99,12 @@ pub fn quads(lines: &[Vec<Cell>], cell_size: CellSize, scheme: &Scheme) -> Vec<Q
     quads
 }
 
-/// Rectangles over the marked cells of the visible lines.
-pub fn selection_quads(
+/// Rectangles of a color over the visible cells from one position to another.
+pub fn range_quads(
     snapshot: &Snapshot,
     (start, end): (Position, Position),
     cell: CellSize,
-    scheme: &Scheme,
+    color: Rgb,
 ) -> Vec<Quad> {
     let mut quads: Vec<Quad> = Vec::new();
     for (row, line) in snapshot.lines.iter().enumerate() {
@@ -127,7 +127,7 @@ pub fn selection_quads(
             top: (row as f32 * cell.height).round(),
             right: (to as f32 * cell.width).round(),
             bottom: ((row + 1) as f32 * cell.height).round(),
-            color: scheme.selection,
+            color,
         });
     }
     quads

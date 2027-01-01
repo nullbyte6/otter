@@ -28,6 +28,7 @@ pub enum Command {
     CloseTab,
     NextTab,
     PreviousTab,
+    Search,
 }
 
 /// Command of a key press, if it is a shortcut of the terminal.
@@ -40,6 +41,7 @@ pub fn command(text: &str, modifiers: Modifiers, has_selection: bool) -> Option<
     match character {
         't' | '\u{14}' if control && modifiers.shift => Some(Command::NewTab),
         'w' | '\u{17}' if control && modifiers.shift => Some(Command::CloseTab),
+        'f' | '\u{6}' if control && modifiers.shift => Some(Command::Search),
         _ if control && modifiers.shift && (is(Key::Tab) || is(Key::Backtab)) => {
             Some(Command::PreviousTab)
         }
