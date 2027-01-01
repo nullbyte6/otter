@@ -25,6 +25,9 @@ use crate::{AppWindow, Setting, TabInfo};
 /// Lines that one step of the mouse wheel moves.
 const WHEEL_LINES: isize = 3;
 
+/// Lines of a pasted text that the warning shows.
+const PREVIEW_LINES: usize = 8;
+
 /// Columns and rows of the grid until the window is measured.
 const INITIAL_SIZE: (usize, usize) = (80, 24);
 
@@ -44,6 +47,7 @@ pub struct Terminal {
     profiles: Vec<Profile>,
     pending_scroll: isize,
     search: Search,
+    held_paste: Option<(i32, String)>,
     selecting: bool,
     size: (usize, usize),
     first_line: usize,
@@ -79,6 +83,7 @@ impl Terminal {
             profiles,
             pending_scroll: 0,
             search: Search::default(),
+            held_paste: None,
             selecting: false,
             size: INITIAL_SIZE,
             first_line: 0,
@@ -203,6 +208,16 @@ impl Terminal {
         let lines: isize = self.pending_scroll.signum() * (self.pending_scroll.abs() + 3) / 4;
         self.pending_scroll -= lines;
         self.scroll(lines);
+    }
+
+    /// Pastes the text that the warning held, in the tab it was meant for, or drops it.
+    pub fn answer_paste(&mut self, accepted: bool) {
+        let Some((id, text)) = self.held_paste.take() else {
+            return;
+        };
+        if accepted && let Some(index) = self.index_of(id) {
+            self.tabs[index].session.paste(&text);
+        }
     }
 
     /// Looks for a text in the history of the active tab.
@@ -400,14 +415,33 @@ impl Terminal {
         }
     }
 
-    /// Sends the text of the clipboard to the shell.
+    /// Sends the text of the clipboard to the shell, asking first when it would run
+    /// several lines.
     fn paste(&mut self) {
         let Some(tab) = self.tabs.get(self.active) else {
             return;
         };
         match Clipboard::new().and_then(|mut clipboard: Clipboard| clipboard.get_text()) {
+            Ok(text) if tab.session.paste_runs_lines(&text) => {
+                let id: i32 = tab.id;
+                self.ask_to_paste(id, text);
+            }
             Ok(text) => tab.session.paste(&text),
             Err(error) => eprintln!("Otter could not paste: {error}"),
+        }
+    }
+
+    /// Holds a text and shows its start in the warning.
+    fn ask_to_paste(&mut self, id: i32, text: String) {
+        if let Some(window) = self.window.upgrade() {
+            let mut preview: Vec<&str> = text.lines().take(PREVIEW_LINES).collect();
+            if text.lines().count() > PREVIEW_LINES {
+                preview.push("…");
+            }
+            window.set_paste_preview(preview.join("\n").into());
+            window.set_paste_lines(text.lines().count() as i32);
+            window.set_paste_open(true);
+            self.held_paste = Some((id, text));
         }
     }
 

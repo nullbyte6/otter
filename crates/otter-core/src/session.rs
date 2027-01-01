@@ -99,6 +99,12 @@ impl Session {
         }
     }
 
+    /// Whether pasted text would run, line by line, because the running program does not
+    /// ask to receive it as one piece.
+    pub fn paste_runs_lines(&self, text: &str) -> bool {
+        text.contains(['\r', '\n']) && !lock(&self.screen).bracketed_paste
+    }
+
     /// Follows the mouse wheel, some lines towards the past or, when negative, the present.
     ///
     /// Full screen programs keep no history, so they receive arrows instead.

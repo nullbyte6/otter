@@ -15,6 +15,7 @@
 - Add the update button, which installs the latest release from GitHub and restarts Otter.
 - Add shell profiles for CMD and each WSL distribution, with a default shell and start folders.
 - Add the search in the history, opened with Ctrl+Shift+F.
+- Add a warning before pasting several lines that the shell would run.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.

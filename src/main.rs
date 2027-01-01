@@ -53,6 +53,7 @@ fn main() -> Result<(), Failure> {
     connect_settings(&window, &terminal);
     connect_profiles(&window, &terminal);
     connect_search(&window, &terminal);
+    connect_paste(&window, &terminal);
     update::remove_replaced();
     update::connect(&window);
     connect_drawing(&window, &terminal, &pending);
@@ -224,6 +225,17 @@ fn connect_search(window: &AppWindow, terminal: &Shared) {
     window.on_search_stepped(move |places: i32| {
         act(&weak, &shared, |terminal: &mut Terminal| {
             terminal.step_search(places as isize);
+        });
+    });
+}
+
+/// Hands the answer of the paste warning to the terminal.
+fn connect_paste(window: &AppWindow, terminal: &Shared) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_paste_answered(move |accepted: bool| {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.answer_paste(accepted);
         });
     });
 }

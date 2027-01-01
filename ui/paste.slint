@@ -1,0 +1,70 @@
+//! The card that asks before pasting text that would run commands.
+
+import { Look } from "look.slint";
+import { ChoiceButton, Label } from "controls.slint";
+
+/// Shows the start of the text and waits for the answer. Enter pastes and Escape does not.
+export component PasteWarning inherits Rectangle {
+    in property <string> preview;
+    in property <int> lines;
+
+    callback answered(accepted: bool);
+
+    public function take-keyboard() {
+        keys.focus();
+    }
+
+    width: 460px * Look.scale;
+    height: content.preferred-height;
+    background: Look.bar;
+    border-radius: 10px * Look.roundness;
+    border-width: 1px;
+    border-color: Look.outline;
+    clip: true;
+
+    TouchArea { }
+
+    content := VerticalLayout {
+        width: parent.width;
+        padding: 14px;
+        spacing: 10px;
+
+        Label {
+            text: @tr("Paste {} lines? The shell runs each one as it arrives.", root.lines);
+            wrap: word-wrap;
+        }
+
+        Label {
+            text: root.preview;
+            color: Look.muted;
+            font-family: "Cascadia Mono";
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+
+            ChoiceButton {
+                label: @tr("Cancel");
+                clicked => { root.answered(false); }
+            }
+
+            ChoiceButton {
+                label: @tr("Paste");
+                clicked => { root.answered(true); }
+            }
+        }
+    }
+
+    keys := FocusScope {
+        width: 0;
+        key-pressed(event) => {
+            if (event.text == Key.Return) {
+                root.answered(true);
+            } else if (event.text == Key.Escape) {
+                root.answered(false);
+            }
+            accept
+        }
+    }
+}

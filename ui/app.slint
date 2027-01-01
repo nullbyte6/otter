@@ -6,6 +6,7 @@ import { FlatButton, Label, OptionRow } from "controls.slint";
 import { Setting, SettingsPanel, SettingsView } from "settings.slint";
 import { UpdateStage, Updates } from "updates.slint";
 import { SearchBar } from "search.slint";
+import { PasteWarning } from "paste.slint";
 
 export { Look, Setting, SettingsView, UpdateStage, Updates }
 
@@ -114,7 +115,11 @@ export component AppWindow inherits Window {
     in-out property <bool> settings-open;
     in-out property <bool> search-open;
     in property <string> search-count;
+    in-out property <bool> paste-open;
+    in property <string> paste-preview;
+    in property <int> paste-lines;
 
+    callback paste-answered(accepted: bool);
     callback search-edited(query: string);
     callback search-stepped(places: int);
     callback key-typed(text: string, control: bool, alt: bool, shift: bool);
@@ -147,6 +152,14 @@ export component AppWindow inherits Window {
         } else {
             keyboard.focus();
             root.refresh();
+        }
+    }
+
+    changed paste-open => {
+        if (root.paste-open) {
+            warning.take-keyboard();
+        } else {
+            keyboard.focus();
         }
     }
 
@@ -346,6 +359,20 @@ export component AppWindow inherits Window {
             edited(query) => { root.search-edited(query); }
             stepped(places) => { root.search-stepped(places); }
             closed => { root.search-open = false; }
+        }
+
+        warning := PasteWarning {
+            x: (parent.width - self.width) / 2;
+            y: root.paste-open ? 8px : -self.height;
+            opacity: root.paste-open ? 1 : 0;
+            visible: self.opacity > 0;
+            preview: root.paste-preview;
+            lines: root.paste-lines;
+            animate y, opacity { duration: Look.calm; easing: ease-out; }
+            answered(accepted) => {
+                root.paste-open = false;
+                root.paste-answered(accepted);
+            }
         }
 
         SettingsPanel {
