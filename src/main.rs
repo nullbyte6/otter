@@ -13,6 +13,7 @@ mod renderer;
 mod selection;
 mod settings;
 mod tabs;
+mod update;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -46,6 +47,8 @@ fn main() -> Result<(), Failure> {
     connect_mouse(&window, &terminal);
     connect_tabs(&window, &terminal);
     connect_settings(&window, &terminal);
+    update::remove_replaced();
+    update::connect(&window);
     connect_drawing(&window, &terminal, &pending);
     start_on_setup(&window, &terminal, &pending)?;
 

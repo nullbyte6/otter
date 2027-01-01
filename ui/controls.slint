@@ -406,3 +406,43 @@ export component NamedDropdown inherits VerticalLayout {
         }
     }
 }
+
+/// Rounded text button with an outline.
+export component ChoiceButton inherits Rectangle {
+    in property <string> label;
+
+    callback clicked();
+
+    width: caption.preferred-width + 36px;
+    height: 34px * Look.scale;
+    border-radius: 10px * Look.roundness;
+    border-width: 1px;
+    border-color: Look.outline;
+    background: touch.has-hover ? Look.text.with-alpha(0.1) : transparent;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Motion {
+        travel: -2.5px;
+        active: touch.has-hover;
+        pressed: touch.pressed;
+
+        caption := Label {
+            width: parent.width;
+            height: parent.height;
+            text: root.label;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}

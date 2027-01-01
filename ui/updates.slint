@@ -1,0 +1,19 @@
+//! What the settings know about updates.
+
+/// Where the check for an update, or its installation, is.
+export enum UpdateStage {
+    idle,
+    checking,
+    up-to-date,
+    available,
+    downloading,
+    failed,
+}
+
+/// The update button and what it found. An `error` says why the stage is `failed`.
+export global Updates {
+    in-out property <UpdateStage> stage;
+    in property <string> error;
+
+    callback requested();
+}

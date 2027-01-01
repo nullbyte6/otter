@@ -2,7 +2,8 @@
 
 import { Look } from "look.slint";
 import { ColorPicker } from "color_picker.slint";
-import { Caption, Label, LabeledSlider, NamedDropdown, OptionRow, Swatch, Toggle } from "controls.slint";
+import { UpdateStage, Updates } from "updates.slint";
+import { Caption, ChoiceButton, Label, LabeledSlider, NamedDropdown, OptionRow, Swatch, Toggle } from "controls.slint";
 
 /// What the panel can change.
 export enum Setting {
@@ -170,6 +171,29 @@ export component SettingsPanel inherits Rectangle {
                 label: @tr("Animations");
                 checked: Look.animations;
                 toggled => { root.changed(Setting.animations, Look.animations ? 0 : 1); }
+            }
+
+            Caption {
+                text: @tr("Updates");
+            }
+
+            HorizontalLayout {
+                alignment: start;
+
+                ChoiceButton {
+                    label: Updates.stage == UpdateStage.available ? @tr("Install and restart") : @tr("Updates?");
+                    clicked => { Updates.requested(); }
+                }
+            }
+
+            if Updates.stage != UpdateStage.idle: Label {
+                text: Updates.stage == UpdateStage.checking ? @tr("Checking…")
+                    : Updates.stage == UpdateStage.up-to-date ? @tr("Otter is up to date.")
+                    : Updates.stage == UpdateStage.available ? @tr("A different build was released. Installing it closes every tab.")
+                    : Updates.stage == UpdateStage.downloading ? @tr("Downloading…")
+                    : @tr("Could not update: {}", Updates.error);
+                color: Look.muted;
+                wrap: word-wrap;
             }
         }
     }
