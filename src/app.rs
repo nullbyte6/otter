@@ -413,6 +413,9 @@ impl Terminal {
         let scheme: Scheme = self.fade.show(window, wanted, self.settings.animations);
         window.set_scrolling(self.pending_scroll != 0 || self.fade.is_running());
         self.line_numbers.clone_from(&snapshot.numbers);
+        if tab.session.has_drawn() {
+            window.set_loaded(true);
+        }
         window.set_block_selected(tab.session.has_selected_block());
         let highlights: Vec<Highlight> = self.highlights(window.get_search_open(), &scheme);
         match self.renderer.draw(

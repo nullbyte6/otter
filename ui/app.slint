@@ -2,6 +2,7 @@
 //! and the input.
 
 import { Look } from "look.slint";
+import { Splash } from "splash.slint";
 import { Label } from "controls.slint";
 import { TabInfo, Toolbar } from "toolbar.slint";
 import { Setting, SettingsPanel, SettingsView } from "settings.slint";
@@ -112,6 +113,10 @@ export component AppWindow inherits Window {
         triggered => { root.arranging = true; }
     }
 
+    in property <bool> loaded;
+    property <bool> splash: true;
+
+    callback renderer-ready();
     callback key-typed(text: string, control: bool, alt: bool, shift: bool);
     callback resized();
     callback refresh();
@@ -453,6 +458,11 @@ export component AppWindow inherits Window {
         adjusted(index, places) => { root.palette-adjusted(index, places); }
         colored(index, digits) => { root.palette-colored(index, digits); }
         closed => { root.palette-open = false; }
+    }
+
+    if root.splash: Splash {
+        loaded: root.loaded;
+        finished => { root.splash = false; }
     }
 
     keyboard := FocusScope {

@@ -98,10 +98,7 @@ impl Settings {
     /// Reads the saved choices, or takes the default ones, with fonts that are installed
     /// and a shell that is found.
     pub fn load(fonts: &Fonts, profiles: &[Profile]) -> Self {
-        let mut settings: Self = settings_file()
-            .and_then(|path: PathBuf| std::fs::read(path).ok())
-            .and_then(|content: Vec<u8>| serde_json::from_slice(&content).ok())
-            .unwrap_or_default();
+        let mut settings: Self = Self::read();
         keep_installed(&mut settings.terminal_font, &fonts.terminal);
         keep_installed(&mut settings.interface_font, &fonts.interface);
         keep_installed(&mut settings.color_theme, &fonts.themes);
@@ -111,6 +108,14 @@ impl Settings {
             settings.default_profile.clone_from(&first.name);
         }
         settings
+    }
+
+    /// The saved choices as they are, or the default ones.
+    pub fn read() -> Self {
+        settings_file()
+            .and_then(|path: PathBuf| std::fs::read(path).ok())
+            .and_then(|content: Vec<u8>| serde_json::from_slice(&content).ok())
+            .unwrap_or_default()
     }
 
     /// Writes the choices to the settings file.

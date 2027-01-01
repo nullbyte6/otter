@@ -30,12 +30,13 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use app::{Terminal, request_refresh};
 use keyboard::Modifiers;
 use renderer::Renderer;
-use slint::wgpu_30::WGPUConfiguration;
+use slint::wgpu_30::{WGPUConfiguration, wgpu};
 use slint::winit_030::WinitWindowAccessor;
 use slint::winit_030::winit::dpi::{PhysicalPosition, PhysicalSize};
 use slint::winit_030::winit::window::Window as WinitWindow;
@@ -70,6 +71,7 @@ fn main() -> Result<(), Failure> {
     update::remove_replaced();
     update::connect(&window);
     toolbar::connect(&window);
+    appearance::preview(&window);
     connect_drawing(&window, &terminal, &pending);
     start_on_setup(&window, &terminal, &pending)?;
 
@@ -379,15 +381,16 @@ fn connect_drawing(window: &AppWindow, terminal: &Shared, pending: &Arc<AtomicBo
     });
 }
 
-/// Opens the first tab as soon as Slint hands over its graphics device.
+/// Prepares the renderer, away from the interface so that it keeps moving, as soon as
+/// Slint hands over its graphics device, and then opens the first tab.
 fn start_on_setup(
     window: &AppWindow,
     terminal: &Shared,
     pending: &Arc<AtomicBool>,
 ) -> Result<(), Failure> {
     let weak: Weak<AppWindow> = window.as_weak();
-    let terminal: Shared = Rc::clone(terminal);
-    let pending: Arc<AtomicBool> = Arc::clone(pending);
+    let (sender, receiver): (Sender<Renderer>, Receiver<Renderer>) = mpsc::channel();
+    open_when_ready(window, terminal, pending, receiver);
     window.window().set_rendering_notifier(
         move |state: RenderingState, api: &GraphicsAPI<'_>| {
             let (RenderingState::RenderingSetup, GraphicsAPI::WGPU30 { device, queue, .. }) =
@@ -395,19 +398,51 @@ fn start_on_setup(
             else {
                 return;
             };
-            let renderer: Renderer = Renderer::new(device.clone(), queue.clone());
-            match Terminal::new(renderer, weak.clone(), Arc::clone(&pending)) {
-                Ok(opened) => {
-                    *terminal.borrow_mut() = Some(opened);
-                    maximize(&weak);
-                    request_refresh(&weak, &pending);
-                }
-                Err(error) => {
-                    eprintln!("Otter could not start the shell: {error}");
-                    let _ = slint::quit_event_loop();
-                }
-            }
+            maximize(&weak);
+            prepare_renderer(weak.clone(), device.clone(), queue.clone(), sender.clone());
         },
     )?;
     Ok(())
+}
+
+/// Builds the renderer on another thread, which takes reading every installed font.
+fn prepare_renderer(
+    window: Weak<AppWindow>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    sender: Sender<Renderer>,
+) {
+    std::thread::spawn(move || {
+        if sender.send(Renderer::new(device, queue)).is_ok() {
+            let _ =
+                window.upgrade_in_event_loop(|window: AppWindow| window.invoke_renderer_ready());
+        }
+    });
+}
+
+/// Opens the first tab once the renderer arrives.
+fn open_when_ready(
+    window: &AppWindow,
+    terminal: &Shared,
+    pending: &Arc<AtomicBool>,
+    receiver: Receiver<Renderer>,
+) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    let terminal: Shared = Rc::clone(terminal);
+    let pending: Arc<AtomicBool> = Arc::clone(pending);
+    window.on_renderer_ready(move || {
+        let Ok(renderer) = receiver.try_recv() else {
+            return;
+        };
+        match Terminal::new(renderer, weak.clone(), Arc::clone(&pending)) {
+            Ok(opened) => {
+                *terminal.borrow_mut() = Some(opened);
+                request_refresh(&weak, &pending);
+            }
+            Err(error) => {
+                eprintln!("Otter could not start the shell: {error}");
+                let _ = slint::quit_event_loop();
+            }
+        }
+    });
 }

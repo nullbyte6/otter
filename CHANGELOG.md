@@ -3,6 +3,7 @@
 ## v27.01 - 2027-01-01
 
 - Add the selection of commands from the keyboard, to run, edit, copy or fold them.
+- Add the logo of Otter, which covers the window while it loads.
 - Add the settings panel, with theme, accent color, corner roundness, fonts and text sizes.
 - Add animations, which the settings can turn off.
 - Fix the settings location, which is now `.otter` in the user folder.

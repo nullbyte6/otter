@@ -1,0 +1,57 @@
+//! Covers the window with the logo while Otter loads, and fades into it.
+
+import { Look } from "look.slint";
+
+export component Splash inherits Rectangle {
+    in property <bool> loaded;
+
+    property <float> logo;
+    property <bool> late;
+    property <bool> ready: root.loaded || root.late;
+
+    callback finished();
+
+    background: Look.background;
+    opacity: root.ready ? 0 : 1;
+
+    animate logo {
+        duration: Look.animations ? 450ms : 0ms;
+        easing: ease-out-back;
+    }
+
+    animate opacity {
+        duration: Look.animations ? 250ms : 0ms;
+        easing: ease-in;
+    }
+
+    TouchArea { }
+
+    Image {
+        width: 160px * (0.6 + 0.4 * root.logo);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: @image-url("../assets/icon.svg");
+        colorize: Look.accent;
+        opacity: min(1, root.logo);
+        accessible-role: none;
+    }
+
+    Timer {
+        interval: 16ms;
+        running: root.logo == 0;
+        triggered => { root.logo = 1; }
+    }
+
+    Timer {
+        interval: 3s;
+        running: !root.ready;
+        triggered => { root.late = true; }
+    }
+
+    Timer {
+        interval: 260ms;
+        running: root.ready;
+        triggered => { root.finished(); }
+    }
+}

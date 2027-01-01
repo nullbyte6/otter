@@ -3,14 +3,22 @@
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::colors::{Rgb, Scheme, blend};
-use crate::fade::{Chrome, Colors};
+use crate::fade::{Chrome, Colors, Fade};
 use crate::profiles::Profile;
 use crate::settings::{ACCENTS, Fonts, Settings};
-use crate::themes::Theme;
+use crate::themes::{self, Theme};
 use crate::{AppWindow, Look, SettingsView};
 
-/// Shows the settings in the window and in its panel.
-pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[Profile]) {
+/// Gives the window the saved colors and shapes before the rest of Otter loads.
+pub fn preview(window: &AppWindow) {
+    let settings: Settings = Settings::read();
+    show_look(window, &settings);
+    let wanted: Colors = colors(&settings, &themes::load(), accent(window));
+    Fade::default().show(window, wanted, false);
+}
+
+/// Gives the window the accent, shapes, typeface and motion of the settings.
+fn show_look(window: &AppWindow, settings: &Settings) {
     let look: Look<'_> = window.global::<Look>();
     look.set_system_accent(settings.accent < 0);
     let chosen: Rgb = usize::try_from(settings.accent)
@@ -22,6 +30,11 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[
     look.set_font(settings.interface_font.as_str().into());
     look.set_text_size(settings.interface_size as f32);
     look.set_animations(settings.animations);
+}
+
+/// Shows the settings in the window and in its panel.
+pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[Profile]) {
+    show_look(window, settings);
     let accents: Vec<Color> = ACCENTS.into_iter().map(color).collect();
     window.set_accents(ModelRc::new(VecModel::from(accents)));
     let shells: Vec<String> = profiles
