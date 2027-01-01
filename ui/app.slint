@@ -1,0 +1,44 @@
+//! Window of Taki: the picture of the terminal, its cursor and the keyboard.
+
+/// Main window.
+export component AppWindow inherits Window {
+    title: "Taki";
+    preferred-width: 960px;
+    preferred-height: 600px;
+    background: #0c0c0c;
+    forward-focus: keyboard;
+
+    in property <image> picture;
+    in property <length> cursor-x;
+    in property <length> cursor-y;
+    in property <length> cell-width;
+    in property <length> cell-height;
+
+    callback key-typed(text: string, control: bool, alt: bool);
+    callback resized();
+    callback refresh();
+
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.picture;
+    }
+
+    Rectangle {
+        x: root.cursor-x;
+        y: root.cursor-y;
+        width: root.cell-width;
+        height: root.cell-height;
+        background: #cccccc80;
+    }
+
+    keyboard := FocusScope {
+        key-pressed(event) => {
+            root.key-typed(event.text, event.modifiers.control, event.modifiers.alt);
+            accept
+        }
+    }
+}

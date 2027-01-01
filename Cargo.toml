@@ -1,0 +1,15 @@
+[workspace]
+members = ["crates/taki-core"]
+
+[package]
+name = "taki"
+version = "27.1.0"
+edition = "2024"
+
+[dependencies]
+glyphon = "0.12"
+slint = { version = "~1.19", features = ["renderer-femtovg-wgpu", "unstable-wgpu-30"] }
+taki-core = { path = "crates/taki-core" }
+
+[build-dependencies]
+slint-build = "~1.19"

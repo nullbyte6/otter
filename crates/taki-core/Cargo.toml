@@ -1,0 +1,8 @@
+[package]
+name = "taki-core"
+version = "27.1.0"
+edition = "2024"
+
+[dependencies]
+portable-pty = "0.9"
+vte = "0.15"
