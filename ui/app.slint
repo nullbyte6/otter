@@ -57,14 +57,6 @@ component TabButton inherits Rectangle {
             horizontal-alignment: center;
         }
     }
-
-    Rectangle {
-        y: parent.height - 2px;
-        width: root.tab.active ? parent.width - 16px : 0px;
-        height: 2px;
-        background: Look.accent;
-        animate width { duration: Look.calm; easing: ease-out; }
-    }
 }
 
 /// Main window.
