@@ -56,13 +56,17 @@ Command blocks and the history work in PowerShell 7 and Git Bash.
 | `Ctrl` + `Shift` + `F` | Search in the terminal |
 | `Ctrl` + `Shift` + `H` | Command history |
 | `Ctrl` + `Shift` + `L` | Put a letter on each link, then type it to open one |
-| `Ctrl` + `Shift` + `Up` / `Down` | Previous or next command |
+| `Ctrl` + `Shift` + `Up` / `Down` | Select the previous or next command |
 | `Ctrl` + `Shift` + `O` | Copy the output of the last command |
 | `Ctrl` + `C` | Copy the selection, or interrupt when there is none |
 | `Ctrl` + `Shift` + `C` | Copy |
 | `Ctrl` + `V` / `Shift` + `Insert` | Paste |
 | `Shift` + `PageUp` / `PageDown` | Scroll a page |
 | `Alt`, held for a second | Drag the pieces of the toolbar |
+
+With a command selected, `Up` and `Down` move between commands, `Enter` writes it at the
+prompt, `R` runs it again, `C` copies it, `O` copies its output, `Space` folds its output
+and `Esc` leaves.
 
 While a full screen program such as an editor is open, `Ctrl` + `K`, `Ctrl` + `T` and
 `Ctrl` + `W` belong to it; add `Shift` to `T` or `W` to open or close a tab.

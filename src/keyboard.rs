@@ -42,6 +42,36 @@ pub enum Command {
     ZoomReset,
 }
 
+/// What a key asks while a command is selected.
+#[derive(Clone, Copy)]
+pub enum BlockAction {
+    Previous,
+    Next,
+    Edit,
+    Run,
+    CopyCommand,
+    CopyOutput,
+    Fold,
+    Leave,
+}
+
+/// The action of a key on the selected command, if it has one.
+pub fn block_action(text: &str) -> Option<BlockAction> {
+    let character: char = text.chars().next()?.to_ascii_lowercase();
+    let is = |key: Key| char::from(key) == character;
+    match character {
+        'r' => Some(BlockAction::Run),
+        'c' => Some(BlockAction::CopyCommand),
+        'o' => Some(BlockAction::CopyOutput),
+        ' ' => Some(BlockAction::Fold),
+        _ if is(Key::UpArrow) => Some(BlockAction::Previous),
+        _ if is(Key::DownArrow) => Some(BlockAction::Next),
+        _ if is(Key::Return) => Some(BlockAction::Edit),
+        _ if is(Key::Escape) => Some(BlockAction::Leave),
+        _ => None,
+    }
+}
+
 /// Command of a key press, if it is a shortcut of the terminal.
 ///
 /// Control with C copies only while there is a selection, so that it can still interrupt.

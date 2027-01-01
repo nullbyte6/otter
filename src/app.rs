@@ -15,7 +15,7 @@ use crate::appearance;
 use crate::colors::{Rgb, Scheme};
 use crate::fade::{Colors, Fade};
 use crate::history::{self, History};
-use crate::keyboard::{self, Command, Modifiers};
+use crate::keyboard::{self, BlockAction, Command, Modifiers};
 use crate::layout::CellSize;
 use crate::links::{self, Link};
 use crate::palette::{self, Palette, Values};
@@ -64,7 +64,7 @@ pub struct Terminal {
     held_paste: Option<(i32, String)>,
     selecting: bool,
     size: (usize, usize),
-    first_line: usize,
+    line_numbers: Vec<usize>,
 }
 
 impl Terminal {
@@ -109,7 +109,7 @@ impl Terminal {
             held_paste: None,
             selecting: false,
             size: INITIAL_SIZE,
-            first_line: 0,
+            line_numbers: Vec::new(),
         };
         terminal.apply_font();
         terminal.open_tab()?;
@@ -176,6 +176,9 @@ impl Terminal {
     pub fn press(&mut self, text: &str, modifiers: Modifiers) {
         if !self.links.is_empty() {
             self.choose_link(text);
+            return;
+        }
+        if self.press_on_block(text, modifiers) {
             return;
         }
         let full_screen: bool = self
@@ -409,7 +412,8 @@ impl Terminal {
             appearance::colors(&self.settings, &self.themes, appearance::accent(window));
         let scheme: Scheme = self.fade.show(window, wanted, self.settings.animations);
         window.set_scrolling(self.pending_scroll != 0 || self.fade.is_running());
-        self.first_line = snapshot.first_line;
+        self.line_numbers.clone_from(&snapshot.numbers);
+        window.set_block_selected(tab.session.has_selected_block());
         let highlights: Vec<Highlight> = self.highlights(window.get_search_open(), &scheme);
         match self.renderer.draw(
             &snapshot,
@@ -426,6 +430,55 @@ impl Terminal {
         show_failures(window, &snapshot, self.renderer.cell());
         show_durations(window, &snapshot, self.renderer.cell());
         show_links(window, &self.links, &snapshot, self.renderer.cell());
+        show_blocks(window, &snapshot, self.renderer.cell());
+    }
+
+    /// Runs the action of a key on the selected command. Returns whether the key was taken.
+    fn press_on_block(&mut self, text: &str, modifiers: Modifiers) -> bool {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return false;
+        };
+        if modifiers.control || modifiers.alt || !tab.session.has_selected_block() {
+            return false;
+        }
+        let Some(action) = keyboard::block_action(text) else {
+            let modifier_alone: bool = text.chars().next().is_some_and(keyboard::is_modifier);
+            if !modifier_alone {
+                tab.session.clear_block();
+            }
+            return modifier_alone;
+        };
+        match action {
+            BlockAction::Previous => tab.session.select_block(false),
+            BlockAction::Next => tab.session.select_block(true),
+            BlockAction::Fold => tab.session.toggle_fold(),
+            BlockAction::Leave => tab.session.leave_block(),
+            BlockAction::CopyCommand => copy_text(tab.session.selected_command()),
+            BlockAction::CopyOutput => copy_text(tab.session.selected_output()),
+            BlockAction::Edit => self.reuse_command(false),
+            BlockAction::Run => self.reuse_command(true),
+        }
+        true
+    }
+
+    /// Writes the selected command at the prompt, and runs it when `run`, unless another
+    /// one is still running.
+    fn reuse_command(&mut self, run: bool) {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return;
+        };
+        if tab.session.is_busy() {
+            return;
+        }
+        let Some(command) = tab.session.selected_command() else {
+            return;
+        };
+        if run && !command.contains('\n') {
+            tab.session.paste(&command);
+            tab.session.send(b"\r");
+        } else {
+            self.send_pasted(command);
+        }
     }
 
     /// Runs a shortcut of the terminal.
@@ -448,8 +501,8 @@ impl Terminal {
             Command::NextTab => self.step_tab(1),
             Command::PreviousTab => self.step_tab(-1),
             Command::Search => self.open_search(),
-            Command::PreviousPrompt => self.jump_to_prompt(false),
-            Command::NextPrompt => self.jump_to_prompt(true),
+            Command::PreviousPrompt => self.select_block(false),
+            Command::NextPrompt => self.select_block(true),
             Command::CopyOutput => self.copy_output(),
             Command::History => self.open_history(),
             Command::Links => self.show_link_letters(),
@@ -540,11 +593,11 @@ impl Terminal {
         }
     }
 
-    /// Moves the view to the previous command, or to the next one when `forwards`.
-    fn jump_to_prompt(&mut self, forwards: bool) {
+    /// Selects the previous command, or the next one when `forwards`.
+    fn select_block(&mut self, forwards: bool) {
         self.pending_scroll = 0;
         if let Some(tab) = self.tabs.get(self.active) {
-            tab.session.jump_to_prompt(forwards);
+            tab.session.select_block(forwards);
         }
     }
 
@@ -707,8 +760,9 @@ impl Terminal {
         let cell: CellSize = self.renderer.cell();
         let column: usize = (x / cell.width).max(0.0) as usize;
         let row: usize = (y / cell.height).max(0.0) as usize;
+        let last: usize = self.line_numbers.len().saturating_sub(1);
         Position {
-            line: self.first_line + row.min(self.size.1 - 1),
+            line: self.line_numbers.get(row.min(last)).copied().unwrap_or(0),
             column: column.min(self.size.0 - 1),
         }
     }
@@ -762,6 +816,15 @@ pub fn request_refresh(window: &Weak<AppWindow>, pending: &AtomicBool) {
     }
 }
 
+/// Puts a text in the clipboard, when there is one.
+fn copy_text(text: Option<String>) {
+    if let Some(text) = text
+        && let Err(error) = write_clipboard(text)
+    {
+        eprintln!("Otter could not copy: {error}");
+    }
+}
+
 /// Puts a text in the clipboard.
 fn write_clipboard(text: String) -> Result<(), Box<dyn Error>> {
     Clipboard::new()?.set_text(text)?;
@@ -807,8 +870,8 @@ fn show_links(window: &AppWindow, links: &[Link], snapshot: &Snapshot, cell: Cel
     let labels: Vec<LinkLabel> = links
         .iter()
         .filter_map(|link: &Link| {
-            let row: usize = link.start.line.checked_sub(snapshot.first_line)?;
-            (row < snapshot.lines.len()).then(|| LinkLabel {
+            let row: usize = snapshot.numbers.binary_search(&link.start.line).ok()?;
+            Some(LinkLabel {
                 left: link.start.column as f32 * cell.width,
                 top: row as f32 * cell.height,
                 letter: link.letter.to_string().into(),
@@ -816,6 +879,25 @@ fn show_links(window: &AppWindow, links: &[Link], snapshot: &Snapshot, cell: Cel
         })
         .collect();
     window.set_link_labels(ModelRc::new(VecModel::from(labels)));
+}
+
+/// Marks the rows of the selected command and says what is folded.
+fn show_blocks(window: &AppWindow, snapshot: &Snapshot, cell: CellSize) {
+    let tops: Vec<f32> = snapshot
+        .selected_rows
+        .iter()
+        .map(|row: &usize| *row as f32 * cell.height)
+        .collect();
+    window.set_selected_rows(ModelRc::new(VecModel::from(tops)));
+    let folds: Vec<DurationLabel> = snapshot
+        .folds
+        .iter()
+        .map(|(row, lines): &(usize, usize)| DurationLabel {
+            top: *row as f32 * cell.height,
+            text: format!("⋯ {lines} lines").into(),
+        })
+        .collect();
+    window.set_folds(ModelRc::new(VecModel::from(folds)));
 }
 
 /// Places the cursor over its cell with its shape.

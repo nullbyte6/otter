@@ -45,6 +45,7 @@ impl Screen {
 
     /// Moves the view so that a line is seen, leaving it in the middle when it was not.
     pub fn reveal(&mut self, line: usize) {
+        self.unfold(line);
         let Some(index) = line.checked_sub(self.history.first_number()) else {
             return;
         };

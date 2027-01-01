@@ -82,7 +82,11 @@ impl Session {
     /// Sends typed input to the shell and returns the view to the present.
     pub fn send(&self, input: &[u8]) {
         if !input.is_empty() {
-            lock(&self.screen).view_offset = 0;
+            {
+                let mut screen: MutexGuard<'_, Screen> = lock(&self.screen);
+                screen.view_offset = 0;
+                screen.clear_block();
+            }
             write_input(&self.writer, input);
         }
     }
@@ -138,9 +142,49 @@ impl Session {
         lock(&self.screen).reveal(line);
     }
 
-    /// Moves the view to the previous prompt, or to the next one when `forwards`.
-    pub fn jump_to_prompt(&self, forwards: bool) {
-        lock(&self.screen).jump_to_prompt(forwards);
+    /// Selects the previous command, or the next one when `forwards`.
+    pub fn select_block(&self, forwards: bool) {
+        lock(&self.screen).select_block(forwards);
+    }
+
+    /// Ends the selection of a command.
+    pub fn clear_block(&self) {
+        lock(&self.screen).clear_block();
+    }
+
+    /// Ends the selection and returns the view to the present.
+    pub fn leave_block(&self) {
+        lock(&self.screen).leave_block();
+    }
+
+    /// Hides the output of the selected command, or shows it again.
+    pub fn toggle_fold(&self) {
+        lock(&self.screen).toggle_fold();
+    }
+
+    /// Whether a command is selected.
+    pub fn has_selected_block(&self) -> bool {
+        lock(&self.screen).has_selected_block()
+    }
+
+    /// Whether a command has started and not ended.
+    pub fn is_busy(&self) -> bool {
+        lock(&self.screen).is_busy()
+    }
+
+    /// The text of the selected command.
+    pub fn selected_command(&self) -> Option<String> {
+        lock(&self.screen).selected_command()
+    }
+
+    /// What the selected command wrote, if it wrote anything.
+    pub fn selected_output(&self) -> Option<String> {
+        lock(&self.screen).selected_output()
+    }
+
+    /// Whether the shell has written anything on the screen.
+    pub fn has_drawn(&self) -> bool {
+        lock(&self.screen).has_drawn()
     }
 
     /// What the last command that ended wrote, if the shell marks its commands.

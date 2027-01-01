@@ -108,7 +108,7 @@ pub fn range_quads(
 ) -> Vec<Quad> {
     let mut quads: Vec<Quad> = Vec::new();
     for (row, line) in snapshot.lines.iter().enumerate() {
-        let number: usize = snapshot.first_line + row;
+        let number: usize = snapshot.numbers[row];
         if number < start.line || number > end.line {
             continue;
         }

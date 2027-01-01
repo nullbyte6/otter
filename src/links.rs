@@ -27,7 +27,7 @@ pub fn find(snapshot: &Snapshot) -> Vec<Link> {
     for (row, line) in snapshot.lines.iter().enumerate() {
         for (column, cell) in line.iter().enumerate().filter(|(_, cell)| cell.width > 0) {
             let position: Position = Position {
-                line: snapshot.first_line + row,
+                line: snapshot.numbers[row],
                 column,
             };
             starts.push((text.len(), position));

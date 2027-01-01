@@ -16,41 +16,92 @@ impl Screen {
     /// Copies the visible cells and the state of the cursor, masking the secrets when
     /// `hide_secrets`.
     pub fn snapshot(&self, hide_secrets: bool) -> Snapshot {
-        let first: usize = self.history.len() - self.view_offset;
-        let mut lines: Vec<Vec<Cell>> = (first..first + self.rows)
-            .filter_map(|index: usize| self.line(index).cloned())
+        let indices: Vec<usize> = self.visible_indices();
+        let mut lines: Vec<Vec<Cell>> = indices
+            .iter()
+            .filter_map(|index: &usize| self.line(*index).cloned())
+            .collect();
+        let numbers: Vec<usize> = indices
+            .iter()
+            .map(|index: &usize| self.history.first_number() + index)
             .collect();
         if hide_secrets {
-            self.mask_secrets(&mut lines, first);
+            self.mask_secrets(&mut lines, &numbers);
         }
-        let cursor_row: usize = self.cursor.row + self.view_offset;
+        let cursor: usize = self.history.len() + self.cursor.row;
+        let cursor_row: Option<usize> = indices.iter().position(|index: &usize| *index == cursor);
+        let selected: std::ops::Range<usize> = self.selected_lines();
         Snapshot {
-            lines,
-            first_line: self.history.first_number() + first,
             cursor_column: self.cursor.column.min(self.columns - 1),
-            cursor_row: cursor_row.min(self.rows - 1),
-            cursor_visible: self.cursor_visible && cursor_row < self.rows,
+            cursor_row: cursor_row.unwrap_or(lines.len().saturating_sub(1)),
+            cursor_visible: self.cursor_visible && cursor_row.is_some(),
             cursor_shape: self.cursor_shape,
-            failed_rows: (0..self.rows)
-                .filter(|row: &usize| self.has_failed(self.history.first_number() + first + row))
+            failed_rows: rows_where(&numbers, |line: usize| self.has_failed(line)),
+            selected_rows: rows_where(&numbers, |line: usize| selected.contains(&line)),
+            durations: numbers
+                .iter()
+                .enumerate()
+                .filter_map(|(row, line): (usize, &usize)| Some((row, self.shown_duration(*line)?)))
                 .collect(),
-            durations: (0..self.rows)
-                .filter_map(|row: usize| {
-                    let line: usize = self.history.first_number() + first + row;
-                    Some((row, self.shown_duration(line)?))
-                })
+            folds: numbers
+                .iter()
+                .enumerate()
+                .filter_map(|(row, line): (usize, &usize)| Some((row, self.folded_below(*line)?)))
                 .collect(),
+            lines,
+            numbers,
         }
     }
 
-    /// Moves the view some lines towards the past, or towards the present when negative.
+    /// The indexes of the lines in view, from top to bottom, without the folded ones.
+    pub(crate) fn visible_indices(&self) -> Vec<usize> {
+        let total: usize = self.history.len() + self.rows;
+        let end: usize = total - self.view_offset;
+        let mut indices: Vec<usize> = (0..end)
+            .rev()
+            .filter(|index: &usize| !self.is_hidden(*index))
+            .take(self.rows)
+            .collect();
+        indices.reverse();
+        let missing: usize = self.rows - indices.len();
+        indices.extend(
+            (end..total)
+                .filter(|index: &usize| !self.is_hidden(*index))
+                .take(missing),
+        );
+        indices
+    }
+
+    /// Moves the view some lines towards the past, or towards the present when negative,
+    /// passing over the folded ones.
     pub fn scroll_view(&mut self, lines: isize) {
-        if !self.is_alternate() {
-            self.view_offset = self
-                .view_offset
-                .saturating_add_signed(lines)
-                .min(self.history.len());
+        if self.is_alternate() {
+            return;
         }
+        for _ in 0..lines.unsigned_abs() {
+            loop {
+                let next: usize = self
+                    .view_offset
+                    .saturating_add_signed(lines.signum())
+                    .min(self.history.len());
+                if next == self.view_offset {
+                    return;
+                }
+                self.view_offset = next;
+                let last: usize = self.history.len() + self.rows - self.view_offset - 1;
+                if !self.is_hidden(last) {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Whether anything but spaces is on the screen.
+    pub fn has_drawn(&self) -> bool {
+        self.lines
+            .iter()
+            .flatten()
+            .any(|cell: &Cell| cell.character != ' ')
     }
 
     /// Text from one cell to another, both included.
@@ -93,6 +144,16 @@ impl Screen {
             None => self.history.get(index),
         }
     }
+}
+
+/// The rows whose line number is wanted.
+fn rows_where(numbers: &[usize], wanted: impl Fn(usize) -> bool) -> Vec<usize> {
+    numbers
+        .iter()
+        .enumerate()
+        .filter(|(_, line): &(usize, &usize)| wanted(**line))
+        .map(|(row, _): (usize, &usize)| row)
+        .collect()
 }
 
 /// Adds the characters of some cells.

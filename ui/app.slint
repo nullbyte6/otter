@@ -75,6 +75,9 @@ export component AppWindow inherits Window {
     in property <length> row-height;
     in property <[DurationLabel]> durations;
     in property <[LinkLabel]> link-labels;
+    in property <[length]> selected-rows;
+    in property <[DurationLabel]> folds;
+    in property <bool> block-selected;
     in-out property <bool> history-open;
     in property <[HistoryEntry]> history-entries;
     in property <int> history-selected;
@@ -272,6 +275,28 @@ export component AppWindow inherits Window {
             background: #e5534b;
         }
 
+        for top in root.selected-rows: Rectangle {
+            x: 0;
+            y: root.margin + top;
+            height: root.row-height;
+            background: Look.accent.with-alpha(0.12);
+
+            Rectangle {
+                x: 0;
+                width: 3px;
+                background: Look.accent;
+            }
+        }
+
+        for fold in root.folds: Label {
+            x: parent.width - root.margin - self.width - 96px * Look.scale;
+            y: root.margin + fold.top;
+            height: root.row-height;
+            text: fold.text;
+            color: Look.accent;
+            font-size: Look.text-size - 2px;
+        }
+
         for duration in root.durations: Label {
             x: parent.width - root.margin - self.width - 4px;
             y: root.margin + duration.top;
@@ -318,6 +343,26 @@ export component AppWindow inherits Window {
             scroll-event(event) => {
                 root.wheeled(event.delta-y);
                 accept
+            }
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - 8px;
+            width: hint.preferred-width + 24px;
+            height: hint.preferred-height + 10px;
+            border-radius: 8px * Look.roundness;
+            background: Look.bar;
+            opacity: root.block-selected ? 1 : 0;
+            visible: root.block-selected || self.opacity > 0;
+            animate opacity { duration: Look.quick; }
+
+            hint := Label {
+                x: 12px;
+                y: 5px;
+                text: "↑↓ move · Enter edit · R run · C copy · O copy output · Space fold · Esc";
+                color: Look.muted;
+                font-size: Look.text-size - 2px;
             }
         }
 

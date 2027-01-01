@@ -29,13 +29,15 @@ pub enum CursorShape {
 /// What the screen shows at one moment.
 pub struct Snapshot {
     pub lines: Vec<Vec<Cell>>,
-    pub first_line: usize,
+    pub numbers: Vec<usize>,
     pub cursor_column: usize,
     pub cursor_row: usize,
     pub cursor_visible: bool,
     pub cursor_shape: CursorShape,
     pub failed_rows: Vec<usize>,
     pub durations: Vec<(usize, Duration)>,
+    pub selected_rows: Vec<usize>,
+    pub folds: Vec<(usize, usize)>,
 }
 
 /// Position and style of what is written next.
@@ -56,6 +58,7 @@ pub struct Screen {
     pub(crate) lines: Lines,
     pub(crate) history: History,
     pub(crate) blocks: Vec<Block>,
+    pub(crate) selected: Option<usize>,
     pub(crate) folder: String,
     pub(crate) finished: Vec<Record>,
     pub(crate) revealed: HashSet<Position>,
@@ -83,6 +86,7 @@ impl Screen {
             lines: blank_lines(columns, rows),
             history: History::default(),
             blocks: Vec::new(),
+            selected: None,
             folder: String::new(),
             finished: Vec::new(),
             revealed: HashSet::new(),

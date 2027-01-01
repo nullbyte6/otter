@@ -72,9 +72,13 @@ pub fn redact(text: &str) -> String {
 impl Screen {
     /// Masks the secrets of the visible lines that were not revealed. `first` is the index
     /// of the first of them.
-    pub(crate) fn mask_secrets(&self, lines: &mut [Vec<Cell>], first: usize) {
-        let first_number: usize = self.history.first_number() + first;
-        for secret in self.secrets(first, first + lines.len()) {
+    pub(crate) fn mask_secrets(&self, lines: &mut [Vec<Cell>], numbers: &[usize]) {
+        let (Some(first), Some(last)) = (numbers.first(), numbers.last()) else {
+            return;
+        };
+        let start: usize = first - self.history.first_number();
+        let end: usize = last - self.history.first_number() + 1;
+        for secret in self.secrets(start, end) {
             if secret
                 .first()
                 .is_none_or(|start: &Position| self.revealed.contains(start))
@@ -82,9 +86,9 @@ impl Screen {
                 continue;
             }
             for position in secret {
-                if let Some(cell) = position
-                    .line
-                    .checked_sub(first_number)
+                if let Some(cell) = numbers
+                    .binary_search(&position.line)
+                    .ok()
                     .and_then(|row: usize| lines.get_mut(row))
                     .and_then(|line: &mut Vec<Cell>| line.get_mut(position.column))
                 {

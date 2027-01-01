@@ -38,6 +38,22 @@ pub(crate) struct Block {
     duration: Option<Duration>,
     command: String,
     folder: String,
+    folded: bool,
+}
+
+impl Block {
+    /// Lines of output that folding hides.
+    fn hideable(&self) -> usize {
+        match (self.output, self.end) {
+            (Some(output), Some(end)) => end.saturating_sub(output),
+            _ => 0,
+        }
+    }
+
+    /// Whether a line is part of the output.
+    fn hides(&self, line: usize) -> bool {
+        matches!((self.output, self.end), (Some(output), Some(end)) if (output..end).contains(&line))
+    }
 }
 
 impl Screen {
@@ -64,6 +80,7 @@ impl Screen {
                     duration: None,
                     command: String::new(),
                     folder: self.folder.clone(),
+                    folded: false,
                 });
             }
             b"C" => {
@@ -104,36 +121,97 @@ impl Screen {
         self.finished.push(record);
     }
 
-    /// Moves the view so that the prompt before the first line seen, or the one after it
-    /// when `forwards`, becomes the first one.
-    pub fn jump_to_prompt(&mut self, forwards: bool) {
+    /// Selects the command before the selected one, or the one after it when `forwards`,
+    /// and brings it into view. Going past the newest one ends the selection.
+    ///
+    /// Without a selection, the newest command that starts in view or above it is taken.
+    pub fn select_block(&mut self, forwards: bool) {
         if self.is_alternate() {
             return;
         }
-        let top: usize = self.history.first_number() + self.history.len() - self.view_offset;
-        let mut prompts = self.blocks.iter().map(|block: &Block| block.prompt);
-        let target: Option<usize> = if forwards {
-            prompts.find(|prompt: &usize| *prompt > top)
-        } else {
-            prompts.rfind(|prompt: &usize| *prompt < top)
+        let bottom: usize =
+            self.history.first_number() + self.history.len() + self.rows - self.view_offset;
+        let mut prompts = self
+            .blocks
+            .iter()
+            .filter(|block: &&Block| block.end.is_some() && self.history.holds(block.prompt))
+            .map(|block: &Block| block.prompt);
+        let target: Option<usize> = match self.selected {
+            Some(current) if forwards => prompts.find(|prompt: &usize| *prompt > current),
+            Some(current) => prompts
+                .rfind(|prompt: &usize| *prompt < current)
+                .or(Some(current)),
+            None if forwards => None,
+            None => prompts.rfind(|prompt: &usize| *prompt < bottom),
         };
-        match target {
-            Some(prompt) => {
-                let index: usize = prompt.saturating_sub(self.history.first_number());
-                self.view_offset = self.history.len().saturating_sub(index);
-            }
-            None if forwards => self.view_offset = 0,
-            None => {}
+        if self.selected.is_some() && target.is_none() {
+            self.view_offset = 0;
         }
+        self.selected = target;
+        self.show_selected();
+    }
+
+    /// Ends the selection of a command.
+    pub fn clear_block(&mut self) {
+        self.selected = None;
+    }
+
+    /// Ends the selection and returns the view to the present.
+    pub fn leave_block(&mut self) {
+        self.selected = None;
+        self.view_offset = 0;
+    }
+
+    /// Hides the output of the selected command, or shows it again.
+    pub fn toggle_fold(&mut self) {
+        let selected: Option<usize> = self.selected;
+        if let Some(block) = self
+            .blocks
+            .iter_mut()
+            .find(|block: &&mut Block| Some(block.prompt) == selected)
+        {
+            block.folded = !block.folded && block.hideable() > 0;
+        }
+        self.show_selected();
+    }
+
+    /// Whether a command is selected.
+    pub fn has_selected_block(&self) -> bool {
+        !self.is_alternate() && self.selected_block().is_some()
+    }
+
+    /// Whether a command has started and not ended.
+    pub fn is_busy(&self) -> bool {
+        self.blocks
+            .last()
+            .is_some_and(|block: &Block| block.output.is_some() && block.end.is_none())
+    }
+
+    /// The text of the selected command.
+    pub fn selected_command(&self) -> Option<String> {
+        self.selected_block()
+            .map(|block: &Block| block.command.clone())
+            .filter(|command: &String| !command.is_empty())
+    }
+
+    /// What the selected command wrote, if it wrote anything.
+    pub fn selected_output(&self) -> Option<String> {
+        self.output_of(self.selected_block()?)
     }
 
     /// What the last command that ended wrote, if it wrote anything.
     pub fn last_output(&self) -> Option<String> {
-        let (output, end): (usize, usize) = self
+        let last: &Block = self
             .blocks
             .iter()
             .rev()
-            .find_map(|block: &Block| Some((block.output?, block.end?)))?;
+            .find(|block: &&Block| block.output.is_some() && block.end.is_some())?;
+        self.output_of(last)
+    }
+
+    /// What the command of a block wrote, if it ended and wrote anything.
+    fn output_of(&self, block: &Block) -> Option<String> {
+        let (output, end): (usize, usize) = (block.output?, block.end?);
         let last: usize = end.checked_sub(1).filter(|last: &usize| *last >= output)?;
         let text: String = self.text_between(
             Position {
@@ -146,6 +224,69 @@ impl Screen {
             },
         );
         Some(text.trim_end_matches('\n').to_string()).filter(|text: &String| !text.is_empty())
+    }
+
+    /// The block of the selected command, while its lines are kept.
+    fn selected_block(&self) -> Option<&Block> {
+        let selected: usize = self.selected?;
+        self.blocks
+            .iter()
+            .find(|block: &&Block| block.prompt == selected && self.history.holds(selected))
+    }
+
+    /// Moves the view so that the prompt of the selected command is seen.
+    fn show_selected(&mut self) {
+        let Some(prompt) = self.selected else {
+            return;
+        };
+        let index: usize = prompt.saturating_sub(self.history.first_number());
+        if !self.visible_indices().contains(&index) {
+            self.view_offset = self.history.len().saturating_sub(index);
+        }
+    }
+
+    /// Whether a line is part of a folded output, given by its index.
+    pub(crate) fn is_hidden(&self, index: usize) -> bool {
+        let line: usize = self.history.first_number() + index;
+        !self.is_alternate()
+            && self
+                .block_at(line)
+                .is_some_and(|block: &Block| block.folded && block.hides(line))
+    }
+
+    /// Shows the output that a line is part of.
+    pub(crate) fn unfold(&mut self, line: usize) {
+        let count: usize = self
+            .blocks
+            .partition_point(|block: &Block| block.prompt <= line);
+        if let Some(block) = self.blocks[..count].last_mut()
+            && block.hides(line)
+        {
+            block.folded = false;
+        }
+    }
+
+    /// The lines of the selected command, by their numbers, the last one excluded.
+    pub(crate) fn selected_lines(&self) -> std::ops::Range<usize> {
+        match self.selected_block() {
+            Some(block) if !self.is_alternate() => block.prompt..block.end.unwrap_or(block.prompt),
+            _ => 0..0,
+        }
+    }
+
+    /// How many lines are folded below a line, when it is the one of a folded command.
+    pub(crate) fn folded_below(&self, line: usize) -> Option<usize> {
+        self.block_at(line)
+            .filter(|block: &&Block| block.folded && block.output == Some(line + 1))
+            .map(Block::hideable)
+    }
+
+    /// The last block whose prompt is on a line or above it.
+    fn block_at(&self, line: usize) -> Option<&Block> {
+        let count: usize = self
+            .blocks
+            .partition_point(|block: &Block| block.prompt <= line);
+        self.blocks[..count].last()
     }
 
     /// Whether a line belongs to a command that failed.

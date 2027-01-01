@@ -22,8 +22,16 @@ const COMMANDS: [(&str, &str, Command); 19] = [
     ("Copy", "Ctrl+Shift+C", Command::Copy),
     ("Paste", "Ctrl+V", Command::Paste),
     ("Copy the last output", "Ctrl+Shift+O", Command::CopyOutput),
-    ("Previous command", "Ctrl+Shift+Up", Command::PreviousPrompt),
-    ("Next command", "Ctrl+Shift+Down", Command::NextPrompt),
+    (
+        "Select the previous command",
+        "Ctrl+Shift+Up",
+        Command::PreviousPrompt,
+    ),
+    (
+        "Select the next command",
+        "Ctrl+Shift+Down",
+        Command::NextPrompt,
+    ),
     ("Page up", "Shift+PageUp", Command::PageUp),
     ("Page down", "Shift+PageDown", Command::PageDown),
     ("Zoom in", "Ctrl++", Command::ZoomIn),
