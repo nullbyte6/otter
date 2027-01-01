@@ -38,10 +38,10 @@ pub const INTERFACE_FONTS: [&str; 6] = [
     "JetBrainsMonoNL NFM",
 ];
 
-/// The fonts of each list that are installed, never empty.
+/// The fonts of each list that can be chosen, never empty.
 pub struct Fonts {
-    pub terminal: Vec<&'static str>,
-    pub interface: Vec<&'static str>,
+    pub terminal: Vec<String>,
+    pub interface: Vec<String>,
 }
 
 /// The choices of the user.
@@ -127,18 +127,18 @@ fn settings_file() -> Option<PathBuf> {
 }
 
 /// Replaces a font that is not among the installed ones with the first of them.
-fn keep_installed(font: &mut String, installed: &[&str]) {
-    if !installed.contains(&font.as_str()) {
-        *font = installed[0].to_string();
+fn keep_installed(font: &mut String, installed: &[String]) {
+    if !installed.contains(font) {
+        *font = installed[0].clone();
     }
 }
 
 /// Takes the font at a place of the installed ones, if there is one there.
-fn choose(font: &mut String, installed: &[&str], index: i32) {
+fn choose(font: &mut String, installed: &[String], index: i32) {
     if let Some(chosen) = usize::try_from(index)
         .ok()
         .and_then(|index: usize| installed.get(index))
     {
-        *font = chosen.to_string();
+        font.clone_from(chosen);
     }
 }

@@ -44,19 +44,19 @@ pub fn accent(window: &AppWindow) -> Rgb {
 }
 
 /// Font names as the interface lists them.
-fn names(fonts: &[&str]) -> ModelRc<SharedString> {
+fn names(fonts: &[String]) -> ModelRc<SharedString> {
     let names: Vec<SharedString> = fonts
         .iter()
-        .map(|font: &&str| SharedString::from(*font))
+        .map(|font: &String| SharedString::from(font.as_str()))
         .collect();
     ModelRc::new(VecModel::from(names))
 }
 
 /// Place of a font in its list.
-fn place(fonts: &[&str], chosen: &str) -> i32 {
+fn place(fonts: &[String], chosen: &str) -> i32 {
     fonts
         .iter()
-        .position(|font: &&str| *font == chosen)
+        .position(|font: &String| font == chosen)
         .unwrap_or(0) as i32
 }
 

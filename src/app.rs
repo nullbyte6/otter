@@ -49,11 +49,11 @@ impl Terminal {
     ///
     /// `pending` is set while a redraw that a shell asked for has not run yet.
     pub fn new(
-        renderer: Renderer,
+        mut renderer: Renderer,
         window: Weak<AppWindow>,
         pending: Arc<AtomicBool>,
     ) -> Result<Self, Box<dyn Error>> {
-        let fonts: Fonts = renderer.installed_fonts();
+        let fonts: Fonts = renderer.load_fonts();
         let settings: Settings = Settings::load(&fonts);
         let bar: Rc<VecModel<TabInfo>> = Rc::new(VecModel::default());
         if let Some(opened) = window.upgrade() {

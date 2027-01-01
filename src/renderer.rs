@@ -11,6 +11,7 @@ use otter_core::{Position, Snapshot};
 use slint::wgpu_30::wgpu;
 
 use crate::colors::{Rgb, Scheme};
+use crate::fonts;
 use crate::layout::{self, CellSize, Glyphs, Piece};
 use crate::quads::{Quad, Quads};
 use crate::settings::{Fonts, INTERFACE_FONTS, TERMINAL_FONTS};
@@ -73,11 +74,23 @@ impl Renderer {
         }
     }
 
-    /// The fonts of the terminal and of the interface that are installed.
-    pub fn installed_fonts(&self) -> Fonts {
+    /// The fonts of the terminal and of the interface that can be chosen: the installed
+    /// ones of each list and then those of the fonts folder, of which the terminal only
+    /// takes the monospaced ones.
+    pub fn load_fonts(&mut self) -> Fonts {
+        let mut terminal: Vec<String> = installed(&self.font_system, &TERMINAL_FONTS);
+        let mut interface: Vec<String> = installed(&self.font_system, &INTERFACE_FONTS);
+        for font in fonts::load(&mut self.font_system) {
+            if font.monospaced && !terminal.contains(&font.name) {
+                terminal.push(font.name.clone());
+            }
+            if !interface.contains(&font.name) {
+                interface.push(font.name);
+            }
+        }
         Fonts {
-            terminal: installed(&self.font_system, &TERMINAL_FONTS),
-            interface: installed(&self.font_system, &INTERFACE_FONTS),
+            terminal,
+            interface,
         }
     }
 
@@ -261,7 +274,7 @@ fn text_area<'a>(buffer: &'a Buffer, piece: &Piece, cell: CellSize, scale: f32) 
 }
 
 /// The fonts of a list that are installed, or the last one when none is.
-fn installed(font_system: &FontSystem, candidates: &[&'static str]) -> Vec<&'static str> {
+fn installed(font_system: &FontSystem, candidates: &[&str]) -> Vec<String> {
     let is_installed = |name: &str| {
         font_system.db().faces().any(|face: &FaceInfo| {
             face.families
@@ -269,13 +282,13 @@ fn installed(font_system: &FontSystem, candidates: &[&'static str]) -> Vec<&'sta
                 .any(|(family, _): &(String, Language)| family == name)
         })
     };
-    let mut found: Vec<&'static str> = candidates
+    let mut found: Vec<String> = candidates
         .iter()
-        .copied()
-        .filter(|name: &&str| is_installed(name))
+        .filter(|name: &&&str| is_installed(name))
+        .map(|name: &&str| name.to_string())
         .collect();
     if found.is_empty() {
-        found.extend(candidates.last());
+        found.extend(candidates.last().map(|name: &&str| name.to_string()));
     }
     found
 }

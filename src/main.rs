@@ -5,6 +5,7 @@
 mod app;
 mod appearance;
 mod colors;
+mod fonts;
 mod keyboard;
 mod layout;
 mod quads;
