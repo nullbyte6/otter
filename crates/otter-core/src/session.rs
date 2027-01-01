@@ -4,10 +4,13 @@ use std::io::{Read, Write};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use portable_pty::{Child, CommandBuilder, MasterPty, PtyPair, PtySize, native_pty_system};
+use portable_pty::{
+    Child, ChildKiller, CommandBuilder, MasterPty, PtyPair, PtySize, native_pty_system,
+};
 use vte::Parser;
 
 use crate::screen::{Screen, Snapshot};
+use crate::view::Position;
 
 /// Program that a session runs.
 const SHELL: &str = "pwsh.exe";
@@ -23,6 +26,7 @@ pub struct Session {
     master: Box<dyn MasterPty + Send>,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     screen: Arc<Mutex<Screen>>,
+    killer: Box<dyn ChildKiller + Send + Sync>,
 }
 
 impl Session {
@@ -41,6 +45,7 @@ impl Session {
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         let mut child: Box<dyn Child + Send + Sync> = pair.slave.spawn_command(command)?;
+        let killer: Box<dyn ChildKiller + Send + Sync> = child.clone_killer();
         let reader: Box<dyn Read + Send> = pair.master.try_clone_reader()?;
         let writer: Arc<Mutex<Box<dyn Write + Send>>> =
             Arc::new(Mutex::new(pair.master.take_writer()?));
@@ -58,12 +63,56 @@ impl Session {
             master: pair.master,
             writer,
             screen,
+            killer,
         })
     }
 
-    /// Sends typed input to the shell.
+    /// Sends typed input to the shell and returns the view to the present.
     pub fn send(&self, input: &[u8]) {
-        write_input(&self.writer, input);
+        if !input.is_empty() {
+            lock(&self.screen).view_offset = 0;
+            write_input(&self.writer, input);
+        }
+    }
+
+    /// Sends text as pasted, without the escapes that could pass for sequences.
+    pub fn paste(&self, text: &str) {
+        let text: String = text
+            .replace("\r\n", "\r")
+            .replace('\n', "\r")
+            .replace('\x1b', "");
+        if lock(&self.screen).bracketed_paste {
+            self.send(format!("\x1b[200~{text}\x1b[201~").as_bytes());
+        } else {
+            self.send(text.as_bytes());
+        }
+    }
+
+    /// Follows the mouse wheel, some lines towards the past or, when negative, the present.
+    ///
+    /// Full screen programs keep no history, so they receive arrows instead.
+    pub fn scroll(&self, lines: isize) {
+        let (alternate, application_cursor): (bool, bool) = {
+            let mut screen: MutexGuard<'_, Screen> = lock(&self.screen);
+            screen.scroll_view(lines);
+            (screen.is_alternate(), screen.application_cursor_keys())
+        };
+        if alternate {
+            let letter: char = if lines > 0 { 'A' } else { 'B' };
+            let introducer: char = if application_cursor { 'O' } else { '[' };
+            let arrow: String = format!("\x1b{introducer}{letter}");
+            write_input(&self.writer, arrow.repeat(lines.unsigned_abs()).as_bytes());
+        }
+    }
+
+    /// Text from one cell to another, both included.
+    pub fn text_between(&self, start: Position, end: Position) -> String {
+        lock(&self.screen).text_between(start, end)
+    }
+
+    /// Title that the running program gave, empty when it gave none.
+    pub fn title(&self) -> String {
+        lock(&self.screen).title.clone()
     }
 
     /// Changes the size of the screen and tells the shell.
@@ -81,6 +130,13 @@ impl Session {
     /// Copies what the screen shows.
     pub fn snapshot(&self) -> Snapshot {
         lock(&self.screen).snapshot()
+    }
+}
+
+impl Drop for Session {
+    /// Ends the shell together with its session.
+    fn drop(&mut self) {
+        let _ = self.killer.kill();
     }
 }
 

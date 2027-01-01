@@ -11,6 +11,9 @@ const FOREGROUND: Rgb = [204, 204, 204];
 /// Color of the window.
 pub const BACKGROUND: Rgb = [12, 12, 12];
 
+/// Background of the marked text.
+pub const SELECTION: Rgb = [38, 79, 120];
+
 /// The sixteen basic colors, those of the Campbell scheme of Windows.
 const BASIC: [Rgb; 16] = [
     [12, 12, 12],

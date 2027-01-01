@@ -7,13 +7,15 @@ const JOINER: char = '\u{200d}';
 
 /// A character and how it is drawn.
 ///
-/// A wide character takes a cell of width two followed by one of width zero.
+/// A wide character takes a cell of width two followed by one of width zero. The last
+/// cell of a line that continues in the next one wraps.
 #[derive(Clone)]
 pub struct Cell {
     pub character: char,
     pub marks: String,
     pub style: Style,
     pub width: u8,
+    pub wraps: bool,
 }
 
 impl Cell {
@@ -36,6 +38,7 @@ impl Cell {
             marks: String::new(),
             style,
             width,
+            wraps: false,
         }
     }
 

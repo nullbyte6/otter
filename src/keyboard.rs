@@ -17,6 +17,32 @@ impl Modifiers {
     }
 }
 
+/// What a key asks of the terminal instead of the shell.
+#[derive(Clone, Copy)]
+pub enum Command {
+    Copy,
+    Paste,
+    PageUp,
+    PageDown,
+}
+
+/// Command of a key press, if it is a shortcut of the terminal.
+///
+/// Control with C copies only while there is a selection, so that it can still interrupt.
+pub fn command(text: &str, modifiers: Modifiers, has_selection: bool) -> Option<Command> {
+    let character: char = text.chars().next()?.to_ascii_lowercase();
+    let is = |key: Key| char::from(key) == character;
+    let control: bool = modifiers.control && !modifiers.alt;
+    match character {
+        'c' | '\u{3}' if control && (modifiers.shift || has_selection) => Some(Command::Copy),
+        'v' | '\u{16}' if control => Some(Command::Paste),
+        _ if modifiers.shift && is(Key::Insert) => Some(Command::Paste),
+        _ if modifiers.shift && is(Key::PageUp) => Some(Command::PageUp),
+        _ if modifiers.shift && is(Key::PageDown) => Some(Command::PageDown),
+        _ => None,
+    }
+}
+
 /// How the sequence of a special key is written.
 #[derive(Clone, Copy)]
 enum Sequence {

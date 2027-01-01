@@ -3,6 +3,7 @@
 use unicode_width::UnicodeWidthChar;
 
 use crate::cell::Cell;
+use crate::history::History;
 use crate::style::{Color, Style};
 
 /// Width of the tab stops, in columns.
@@ -23,6 +24,7 @@ pub enum CursorShape {
 /// What the screen shows at one moment.
 pub struct Snapshot {
     pub lines: Vec<Vec<Cell>>,
+    pub first_line: usize,
     pub cursor_column: usize,
     pub cursor_row: usize,
     pub cursor_visible: bool,
@@ -44,7 +46,9 @@ pub(crate) struct Cursor {
 pub struct Screen {
     pub(crate) columns: usize,
     pub(crate) rows: usize,
-    lines: Lines,
+    pub(crate) lines: Lines,
+    pub(crate) history: History,
+    pub(crate) view_offset: usize,
     main_lines: Option<Lines>,
     pub(crate) cursor: Cursor,
     saved_cursor: Cursor,
@@ -54,6 +58,8 @@ pub struct Screen {
     pub(crate) cursor_visible: bool,
     pub(crate) cursor_shape: CursorShape,
     pub(crate) application_cursor_keys: bool,
+    pub(crate) bracketed_paste: bool,
+    pub(crate) title: String,
     pub(crate) replies: Vec<u8>,
 }
 
@@ -64,6 +70,8 @@ impl Screen {
             columns,
             rows,
             lines: blank_lines(columns, rows),
+            history: History::default(),
+            view_offset: 0,
             main_lines: None,
             cursor: Cursor::default(),
             saved_cursor: Cursor::default(),
@@ -73,6 +81,8 @@ impl Screen {
             cursor_visible: true,
             cursor_shape: CursorShape::default(),
             application_cursor_keys: false,
+            bracketed_paste: false,
+            title: String::new(),
             replies: Vec::new(),
         }
     }
@@ -80,28 +90,29 @@ impl Screen {
     /// Changes the size, keeping the line of the cursor visible.
     pub fn resize(&mut self, columns: usize, rows: usize) {
         let dropped: usize = (self.cursor.row + 1).saturating_sub(rows);
-        self.lines.drain(..dropped);
-        resize_lines(&mut self.lines, columns, rows);
-        if let Some(main_lines) = &mut self.main_lines {
-            resize_lines(main_lines, columns, rows);
+        match &mut self.main_lines {
+            Some(main_lines) => {
+                let main_dropped: usize = (self.saved_cursor.row + 1).saturating_sub(rows);
+                for line in main_lines.drain(..main_dropped) {
+                    self.history.push(line);
+                }
+                resize_lines(main_lines, columns, rows);
+                self.lines.drain(..dropped);
+            }
+            None => {
+                for line in self.lines.drain(..dropped) {
+                    self.history.push(line);
+                }
+            }
         }
+        resize_lines(&mut self.lines, columns, rows);
+        self.view_offset = self.view_offset.min(self.history.len());
         self.columns = columns;
         self.rows = rows;
         self.top = 0;
         self.bottom = rows - 1;
         self.cursor.row -= dropped;
         self.cursor.column = self.cursor.column.min(columns - 1);
-    }
-
-    /// Copies the cells and the state of the cursor.
-    pub fn snapshot(&self) -> Snapshot {
-        Snapshot {
-            lines: self.lines.clone(),
-            cursor_column: self.cursor.column.min(self.columns - 1),
-            cursor_row: self.cursor.row,
-            cursor_visible: self.cursor_visible,
-            cursor_shape: self.cursor_shape,
-        }
     }
 
     /// Whether the running program asked for the other sequences of the arrows.
@@ -129,6 +140,9 @@ impl Screen {
         }
         if self.cursor.column + width > self.columns {
             if self.autowrap {
+                if let Some(last) = self.lines[self.cursor.row].last_mut() {
+                    last.wraps = true;
+                }
                 self.cursor.column = 0;
                 self.line_feed();
             } else {
@@ -186,7 +200,7 @@ impl Screen {
     /// Moves the cursor one line down, scrolling at the bottom of the region.
     pub(crate) fn line_feed(&mut self) {
         if self.cursor.row == self.bottom {
-            self.scroll_up(self.top, 1);
+            self.scroll(1, true);
         } else if self.cursor.row + 1 < self.rows {
             self.cursor.row += 1;
         }
@@ -204,10 +218,29 @@ impl Screen {
     /// Scrolls the whole region.
     pub(crate) fn scroll(&mut self, count: usize, upwards: bool) {
         if upwards {
+            self.remember(count);
             self.scroll_up(self.top, count);
         } else {
             self.scroll_down(self.top, count);
         }
+    }
+
+    /// Keeps in the history the lines about to leave the top of the screen of the shell.
+    fn remember(&mut self, count: usize) {
+        if self.top != 0 || self.is_alternate() {
+            return;
+        }
+        for line in self.lines.iter().take(count.min(self.bottom + 1)) {
+            self.history.push(line.clone());
+            if self.view_offset > 0 {
+                self.view_offset = (self.view_offset + 1).min(self.history.len());
+            }
+        }
+    }
+
+    /// Whether a full screen program is using its own screen.
+    pub(crate) fn is_alternate(&self) -> bool {
+        self.main_lines.is_some()
     }
 
     /// Removes lines at `start`, adding empty ones at the bottom of the region.
@@ -336,6 +369,7 @@ impl Screen {
         if self.main_lines.is_none() {
             let empty: Lines = blank_lines(self.columns, self.rows);
             self.main_lines = Some(std::mem::replace(&mut self.lines, empty));
+            self.view_offset = 0;
         }
     }
 
@@ -350,7 +384,10 @@ impl Screen {
 
     /// Returns to the state of a new screen.
     pub(crate) fn reset(&mut self) {
+        let mut history: History = std::mem::take(&mut self.history);
+        history.clear();
         *self = Self::new(self.columns, self.rows);
+        self.history = history;
     }
 
     /// An empty line with the current background.

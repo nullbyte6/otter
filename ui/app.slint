@@ -18,23 +18,53 @@ export component AppWindow inherits Window {
     callback key-typed(text: string, control: bool, alt: bool, shift: bool);
     callback resized();
     callback refresh();
+    callback pressed(x: length, y: length);
+    callback dragged(x: length, y: length);
+    callback released();
+    callback right-clicked();
+    callback wheeled(delta: length);
 
-    changed width => { root.resized(); }
-    changed height => { root.resized(); }
+    out property <length> view-width: view.width;
+    out property <length> view-height: view.height;
 
-    Image {
-        width: 100%;
-        height: 100%;
-        source: root.picture;
-    }
+    changed view-width => { root.resized(); }
+    changed view-height => { root.resized(); }
 
-    Rectangle {
-        x: root.cursor-x;
-        y: root.cursor-y;
-        width: root.cursor-width;
-        height: root.cursor-height;
-        visible: root.cursor-shown;
-        background: #cccccc80;
+    view := Rectangle {
+        Image {
+            width: 100%;
+            height: 100%;
+            source: root.picture;
+        }
+
+        Rectangle {
+            x: root.cursor-x;
+            y: root.cursor-y;
+            width: root.cursor-width;
+            height: root.cursor-height;
+            visible: root.cursor-shown;
+            background: #cccccc80;
+        }
+
+        mouse := TouchArea {
+            mouse-cursor: text;
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    root.pressed(self.mouse-x, self.mouse-y);
+                } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
+                    root.released();
+                } else if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                    root.right-clicked();
+                }
+            }
+            moved => {
+                root.dragged(self.mouse-x, self.mouse-y);
+            }
+            scroll-event(event) => {
+                root.wheeled(event.delta-y);
+                accept
+            }
+        }
     }
 
     keyboard := FocusScope {

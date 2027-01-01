@@ -6,7 +6,7 @@ use glyphon::{
     Attrs, Buffer, Cache, Color, ColorMode, Family, FontSystem, Metrics, Resolution, Shaping,
     Style, SwashCache, TextArea, TextAtlas, TextBounds, TextRenderer, Viewport, Weight,
 };
-use otter_core::Cell;
+use otter_core::{Position, Snapshot};
 use slint::wgpu_30::wgpu;
 
 use crate::colors;
@@ -76,10 +76,12 @@ impl Renderer {
         self.cell
     }
 
-    /// Draws the lines into a new texture of the given size in physical pixels.
+    /// Draws the lines and the selection into a new texture of the given size in physical
+    /// pixels.
     pub fn draw(
         &mut self,
-        lines: &[Vec<Cell>],
+        snapshot: &Snapshot,
+        marked: Option<(Position, Position)>,
         width: u32,
         height: u32,
         scale: f32,
@@ -88,10 +90,13 @@ impl Renderer {
             width: self.cell.width * scale,
             height: self.cell.height * scale,
         };
-        let pieces: Vec<Piece> = layout::pieces(lines);
+        let pieces: Vec<Piece> = layout::pieces(&snapshot.lines);
         self.shape(&pieces);
         self.prepare(&pieces, cell, width, height, scale)?;
-        let backgrounds: Vec<Quad> = layout::quads(lines, cell);
+        let mut backgrounds: Vec<Quad> = layout::quads(&snapshot.lines, cell);
+        if let Some(marked) = marked {
+            backgrounds.extend(layout::selection_quads(snapshot, marked, cell));
+        }
         let texture: wgpu::Texture = self.create_texture(width, height);
         self.paint(&texture, &backgrounds)?;
         self.atlas.trim();

@@ -1,6 +1,6 @@
 //! Splits the grid into the rectangles and the pieces of text to draw.
 
-use otter_core::{Cell, Style};
+use otter_core::{Cell, Position, Snapshot, Style};
 
 use crate::colors::{self, Rgb};
 use crate::quads::Quad;
@@ -94,6 +94,39 @@ pub fn quads(lines: &[Vec<Cell>], cell_size: CellSize) -> Vec<Quad> {
             push_run(&mut quads, run[0].style, start..end, row, cell_size);
             start = end;
         }
+    }
+    quads
+}
+
+/// Rectangles over the marked cells of the visible lines.
+pub fn selection_quads(
+    snapshot: &Snapshot,
+    (start, end): (Position, Position),
+    cell: CellSize,
+) -> Vec<Quad> {
+    let mut quads: Vec<Quad> = Vec::new();
+    for (row, line) in snapshot.lines.iter().enumerate() {
+        let number: usize = snapshot.first_line + row;
+        if number < start.line || number > end.line {
+            continue;
+        }
+        let from: usize = if number == start.line {
+            start.column
+        } else {
+            0
+        };
+        let to: usize = if number == end.line {
+            (end.column + 1).min(line.len())
+        } else {
+            line.len()
+        };
+        quads.push(Quad {
+            left: (from as f32 * cell.width).round(),
+            top: (row as f32 * cell.height).round(),
+            right: (to as f32 * cell.width).round(),
+            bottom: ((row + 1) as f32 * cell.height).round(),
+            color: colors::SELECTION,
+        });
     }
     quads
 }

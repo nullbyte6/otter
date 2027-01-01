@@ -48,6 +48,13 @@ impl Perform for Screen {
         }
     }
 
+    /// Keeps the title that the program gives to its window.
+    fn osc_dispatch(&mut self, params: &[&[u8]], _: bool) {
+        if let [b"0" | b"2", title, ..] = params {
+            self.title = String::from_utf8_lossy(title).into_owned();
+        }
+    }
+
     /// Follows an escape sequence.
     fn esc_dispatch(&mut self, intermediates: &[u8], _: bool, byte: u8) {
         if !intermediates.is_empty() {
@@ -86,6 +93,10 @@ impl Screen {
             'G' | '`' => self.move_to(count - 1, row),
             'd' => self.move_to(column, count - 1),
             'H' | 'f' => self.move_to(second.max(1) - 1, count - 1),
+            'J' if mode == 3 => {
+                self.history.clear();
+                self.view_offset = 0;
+            }
             'J' => self.erase_in_screen(mode),
             'K' => self.erase_in_line(mode),
             'X' => self.erase(row, column, column + count),
@@ -127,6 +138,7 @@ impl Screen {
             (1, _) => self.application_cursor_keys = enabled,
             (7, _) => self.autowrap = enabled,
             (25, _) => self.cursor_visible = enabled,
+            (2004, _) => self.bracketed_paste = enabled,
             (47 | 1047, true) => self.enter_alternate(),
             (47 | 1047, false) => self.leave_alternate(),
             (1048, true) => self.save_cursor(),
