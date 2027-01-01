@@ -28,11 +28,15 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use app::{Terminal, request_refresh};
 use keyboard::Modifiers;
 use renderer::Renderer;
 use slint::wgpu_30::WGPUConfiguration;
+use slint::winit_030::WinitWindowAccessor;
+use slint::winit_030::winit::dpi::{PhysicalPosition, PhysicalSize};
+use slint::winit_030::winit::window::Window as WinitWindow;
 use slint::{ComponentHandle, GraphicsAPI, RenderingState, SharedString, Weak};
 
 slint::include_modules!();
@@ -67,8 +71,35 @@ fn main() -> Result<(), Failure> {
     connect_drawing(&window, &terminal, &pending);
     start_on_setup(&window, &terminal, &pending)?;
 
+    maximize(&window);
     window.run()?;
     Ok(())
+}
+
+/// Opens the window maximized, once it exists, and centered for when it is restored.
+fn maximize(window: &AppWindow) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    slint::Timer::single_shot(Duration::ZERO, move || {
+        if let Some(window) = weak.upgrade() {
+            window.window().with_winit_window(|shown: &WinitWindow| {
+                center(shown);
+                shown.set_maximized(true);
+            });
+        }
+    });
+}
+
+/// Moves a window to the middle of its monitor.
+fn center(window: &WinitWindow) {
+    if let Some(monitor) = window.current_monitor() {
+        let screen: PhysicalSize<u32> = monitor.size();
+        let size: PhysicalSize<u32> = window.outer_size();
+        let corner: PhysicalPosition<i32> = monitor.position();
+        window.set_outer_position(PhysicalPosition::new(
+            corner.x + (screen.width.saturating_sub(size.width) / 2) as i32,
+            corner.y + (screen.height.saturating_sub(size.height) / 2) as i32,
+        ));
+    }
 }
 
 /// Runs an action on the terminal, once it exists, and shows what it changed.
