@@ -11,6 +11,7 @@ mod history;
 mod keyboard;
 mod layout;
 mod links;
+mod palette;
 mod profiles;
 mod quads;
 mod renderer;
@@ -59,6 +60,7 @@ fn main() -> Result<(), Failure> {
     connect_search(&window, &terminal);
     connect_paste(&window, &terminal);
     connect_history(&window, &terminal);
+    connect_palette(&window, &terminal);
     update::remove_replaced();
     update::connect(&window);
     toolbar::connect(&window);
@@ -242,6 +244,26 @@ fn connect_paste(window: &AppWindow, terminal: &Shared) {
     window.on_paste_answered(move |accepted: bool| {
         act(&weak, &shared, |terminal: &mut Terminal| {
             terminal.answer_paste(accepted);
+        });
+    });
+}
+
+/// Hands what the command palette asks to the terminal.
+fn connect_palette(window: &AppWindow, terminal: &Shared) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_palette_searched(move |query: SharedString| {
+        if let Some(window) = weak.upgrade() {
+            act(&weak, &shared, |terminal: &mut Terminal| {
+                terminal.search_palette(&window, &query);
+            });
+        }
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_palette_run(move |index: i32| {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.run_palette(index);
         });
     });
 }

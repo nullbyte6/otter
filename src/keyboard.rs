@@ -36,6 +36,7 @@ pub enum Command {
     Links,
     Settings,
     Shells,
+    Palette,
     ZoomIn,
     ZoomOut,
     ZoomReset,
@@ -44,8 +45,8 @@ pub enum Command {
 /// Command of a key press, if it is a shortcut of the terminal.
 ///
 /// Control with C copies only while there is a selection, so that it can still interrupt.
-/// A full screen program keeps Control with T and with W, which Otter then takes only with
-/// Shift. A modifier pressed on its own is never a shortcut.
+/// A full screen program keeps Control with K, T and W; Otter then takes the last two only
+/// with Shift. A modifier pressed on its own is never a shortcut.
 pub fn command(
     text: &str,
     modifiers: Modifiers,
@@ -59,6 +60,7 @@ pub fn command(
     let is = |key: Key| char::from(key) == character;
     let control: bool = modifiers.control && !modifiers.alt;
     match character {
+        'k' if control && !modifiers.shift && !full_screen => Some(Command::Palette),
         't' if control && (modifiers.shift || !full_screen) => Some(Command::NewTab),
         'w' if control && (modifiers.shift || !full_screen) => Some(Command::CloseTab),
         'f' | '\u{6}' if control && modifiers.shift => Some(Command::Search),

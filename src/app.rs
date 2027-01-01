@@ -17,6 +17,7 @@ use crate::history::{self, History};
 use crate::keyboard::{self, Command, Modifiers};
 use crate::layout::CellSize;
 use crate::links::{self, Link};
+use crate::palette::Palette;
 use crate::profiles::{self, Profile};
 use crate::renderer::{Highlight, Renderer};
 use crate::search::Search;
@@ -55,6 +56,7 @@ pub struct Terminal {
     search: Search,
     history: History,
     links: Vec<Link>,
+    palette: Palette,
     held_paste: Option<(i32, String)>,
     selecting: bool,
     size: (usize, usize),
@@ -93,6 +95,7 @@ impl Terminal {
             search: Search::default(),
             history: History::default(),
             links: Vec::new(),
+            palette: Palette::default(),
             held_paste: None,
             selecting: false,
             size: INITIAL_SIZE,
@@ -247,6 +250,18 @@ impl Terminal {
         }
     }
 
+    /// Lists the commands of the palette that match a query.
+    pub fn search_palette(&mut self, window: &AppWindow, query: &str) {
+        self.palette.search(window, query);
+    }
+
+    /// Runs the command of a row of the palette.
+    pub fn run_palette(&mut self, index: i32) {
+        if let Some(command) = self.palette.command(index) {
+            self.run(command);
+        }
+    }
+
     /// Lists the saved commands that match a query.
     pub fn filter_history(&mut self, window: &AppWindow, query: &str, failed_only: bool) {
         self.history.filter(window, query, failed_only);
@@ -378,6 +393,7 @@ impl Terminal {
             Command::Links => self.show_link_letters(),
             Command::Settings => self.toggle_settings(),
             Command::Shells => self.open_shells(),
+            Command::Palette => self.open_palette(),
             Command::ZoomIn => self.zoom(self.settings.terminal_size + 1),
             Command::ZoomOut => self.zoom(self.settings.terminal_size - 1),
             Command::ZoomReset => self.zoom(DEFAULT_TERMINAL_SIZE),
@@ -388,6 +404,13 @@ impl Terminal {
     fn toggle_settings(&self) {
         if let Some(window) = self.window.upgrade() {
             window.set_settings_open(!window.get_settings_open());
+        }
+    }
+
+    /// Opens the command palette, which takes the keyboard.
+    fn open_palette(&self) {
+        if let Some(window) = self.window.upgrade() {
+            window.set_palette_open(true);
         }
     }
 

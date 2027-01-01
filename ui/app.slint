@@ -9,9 +9,10 @@ import { UpdateStage, Updates } from "updates.slint";
 import { SearchBar } from "search.slint";
 import { PasteWarning } from "paste.slint";
 import { ShellList } from "shells.slint";
+import { CommandPalette, PaletteEntry } from "palette.slint";
 import { HistoryEntry, HistoryPanel } from "history.slint";
 
-export { HistoryEntry, Look, Setting, SettingsView, UpdateStage, Updates, TabInfo }
+export { PaletteEntry, HistoryEntry, Look, Setting, SettingsView, UpdateStage, Updates, TabInfo }
 
 /// How long a command took, written at the height of its prompt.
 export struct DurationLabel {
@@ -56,6 +57,11 @@ export component AppWindow inherits Window {
 
     in-out property <bool> settings-open;
     in-out property <bool> shells-open;
+    in-out property <bool> palette-open;
+    in property <[PaletteEntry]> palette-entries;
+
+    callback palette-searched(query: string);
+    callback palette-run(index: int);
     in-out property <bool> search-open;
     in property <string> search-count;
     in-out property <bool> paste-open;
@@ -122,6 +128,19 @@ export component AppWindow inherits Window {
 
     property <bool> switching;
 
+    changed palette-open => {
+        if (root.palette-open) {
+            root.settings-open = false;
+            root.shells-open = false;
+            root.search-open = false;
+            root.history-open = false;
+            palette.take-keyboard();
+        } else if (!root.settings-open && !root.shells-open && !root.search-open
+                && !root.history-open && !root.paste-open) {
+            keyboard.focus();
+        }
+    }
+
     changed shells-open => {
         if (root.shells-open) {
             root.settings-open = false;
@@ -129,7 +148,7 @@ export component AppWindow inherits Window {
             root.history-open = false;
             shells.take-keyboard();
         } else if (!root.settings-open && !root.search-open && !root.history-open
-                && !root.paste-open) {
+                && !root.paste-open && !root.palette-open) {
             keyboard.focus();
         }
     }
@@ -140,7 +159,7 @@ export component AppWindow inherits Window {
             root.search-open = false;
             root.history-open = false;
             settings.take-keyboard();
-        } else if (!root.search-open && !root.history-open && !root.paste-open
+        } else if (!root.search-open && !root.history-open && !root.paste-open && !root.palette-open
                 && !root.shells-open) {
             keyboard.focus();
         }
@@ -150,7 +169,7 @@ export component AppWindow inherits Window {
         if (root.search-open) {
             root.settings-open = false;
             search.take-keyboard();
-        } else if (!root.settings-open && !root.shells-open) {
+        } else if (!root.settings-open && !root.shells-open && !root.palette-open) {
             keyboard.focus();
             root.refresh();
         }
@@ -169,7 +188,7 @@ export component AppWindow inherits Window {
             root.settings-open = false;
             root.search-open = false;
             history.take-keyboard();
-        } else if (!root.paste-open && !root.settings-open) {
+        } else if (!root.paste-open && !root.palette-open && !root.settings-open) {
             keyboard.focus();
         }
     }
@@ -374,6 +393,17 @@ export component AppWindow inherits Window {
             root.profile-chosen(index);
         }
         closed => { root.shells-open = false; }
+    }
+
+    palette := CommandPalette {
+        shown: root.palette-open;
+        entries: root.palette-entries;
+        searched(query) => { root.palette-searched(query); }
+        run(index) => {
+            root.palette-open = false;
+            root.palette-run(index);
+        }
+        closed => { root.palette-open = false; }
     }
 
     keyboard := FocusScope {

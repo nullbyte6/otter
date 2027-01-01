@@ -1,0 +1,171 @@
+//! Search box over the window that runs commands, each listed with its shortcut.
+
+import { Look } from "look.slint";
+import { Label } from "controls.slint";
+
+/// A command as the list shows it.
+export struct PaletteEntry {
+    name: string,
+    shortcut: string,
+}
+
+/// Dimmed layer with the search box and the matching commands. It fades and slides in and
+/// out as `shown` changes. The arrows move over the commands, Enter runs one and Escape
+/// closes it.
+export component CommandPalette inherits Rectangle {
+    in property <bool> shown;
+    in property <[PaletteEntry]> entries;
+
+    property <float> presence: root.shown ? 1 : 0;
+    property <int> selected;
+    property <length> row-height: 30px * Look.scale;
+
+    callback searched(query: string);
+    callback run(index: int);
+    callback closed();
+
+    /// Empties the search and takes the keyboard.
+    public function take-keyboard() {
+        root.selected = 0;
+        query.text = "";
+        list.content-y = 0px;
+        root.searched("");
+        query.focus();
+    }
+
+    /// Selects a command and scrolls just enough to show it.
+    function select(index: int) {
+        root.selected = clamp(index, 0, max(0, root.entries.length - 1));
+        list.content-y = max(list.content-y, -root.selected * root.row-height);
+        list.content-y = min(list.content-y,
+            list.height - (root.selected + 1) * root.row-height);
+    }
+
+    background: black.with-alpha(0.45);
+    opacity: root.presence;
+    visible: root.shown || root.presence > 0;
+
+    animate presence {
+        duration: Look.calm;
+        easing: ease-out;
+    }
+
+    TouchArea {
+        enabled: root.shown;
+        clicked => { root.closed(); }
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height * 0.12 - 12px * (1 - root.presence);
+        width: min(560px * Look.scale, parent.width - 32px);
+        height: layout.preferred-height;
+        border-radius: 12px * Look.roundness;
+        border-width: 1px;
+        border-color: Look.outline;
+        background: Look.bar;
+
+        TouchArea { }
+
+        layout := VerticalLayout {
+            padding: 8px;
+            spacing: 6px;
+
+            Rectangle {
+                height: 30px * Look.scale;
+
+                Label {
+                    x: 4px;
+                    height: parent.height;
+                    text: @tr("Type a command");
+                    color: Look.muted;
+                    visible: query.text == "";
+                }
+
+                query := TextInput {
+                    x: 4px;
+                    width: parent.width - 8px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    color: Look.text;
+                    font-size: Look.text-size;
+                    single-line: true;
+
+                    edited => {
+                        root.selected = 0;
+                        list.content-y = 0px;
+                        root.searched(self.text);
+                    }
+
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape
+                                || (event.modifiers.control && event.text == "k")) {
+                            root.closed();
+                            return accept;
+                        }
+                        if (event.text == Key.Return) {
+                            if (root.selected < root.entries.length) {
+                                root.run(root.selected);
+                            }
+                            return accept;
+                        }
+                        if (event.text == Key.DownArrow) {
+                            root.select(root.selected + 1);
+                            return accept;
+                        }
+                        if (event.text == Key.UpArrow) {
+                            root.select(root.selected - 1);
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Look.outline;
+            }
+
+            if root.entries.length == 0: Label {
+                text: @tr("No matching command");
+                color: Look.muted;
+                horizontal-alignment: center;
+            }
+
+            list := Flickable {
+                height: min(root.entries.length * root.row-height, root.height * 0.6);
+                content-height: root.entries.length * root.row-height;
+
+                for entry[index] in root.entries: Rectangle {
+                    y: index * root.row-height;
+                    width: list.width;
+                    height: root.row-height;
+                    border-radius: 6px * Look.roundness;
+                    border-width: index == root.selected ? 1px : 0px;
+                    border-color: Look.accent;
+                    background: touch.has-hover ? Look.hover : transparent;
+
+                    Label {
+                        x: 10px;
+                        width: parent.width - 150px * Look.scale;
+                        height: parent.height;
+                        text: entry.name;
+                    }
+
+                    Label {
+                        x: parent.width - self.width - 10px;
+                        height: parent.height;
+                        text: entry.shortcut;
+                        color: Look.muted;
+                        font-size: Look.text-size - 2px;
+                    }
+
+                    touch := TouchArea {
+                        clicked => { root.run(index); }
+                    }
+                }
+            }
+        }
+    }
+}
