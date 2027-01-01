@@ -19,6 +19,8 @@
 - Add command blocks for PowerShell: jumping between commands with Ctrl+Shift and the
   arrows, copying the last output with Ctrl+Shift+O and a mark beside the failed ones.
 - Add the duration of the commands that take a second or more.
+- Add the saved history of commands, with their folder, result and output, searched with
+  Ctrl+Shift+H.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.

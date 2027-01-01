@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use unicode_width::UnicodeWidthChar;
 
-use crate::block::Block;
+use crate::block::{Block, Record};
 use crate::cell::Cell;
 use crate::history::History;
 use crate::style::{Color, Style};
@@ -54,6 +54,8 @@ pub struct Screen {
     pub(crate) lines: Lines,
     pub(crate) history: History,
     pub(crate) blocks: Vec<Block>,
+    pub(crate) folder: String,
+    pub(crate) finished: Vec<Record>,
     pub(crate) view_offset: usize,
     main_lines: Option<Lines>,
     pub(crate) cursor: Cursor,
@@ -78,6 +80,8 @@ impl Screen {
             lines: blank_lines(columns, rows),
             history: History::default(),
             blocks: Vec::new(),
+            folder: String::new(),
+            finished: Vec::new(),
             view_offset: 0,
             main_lines: None,
             cursor: Cursor::default(),

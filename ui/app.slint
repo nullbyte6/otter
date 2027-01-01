@@ -7,8 +7,9 @@ import { Setting, SettingsPanel, SettingsView } from "settings.slint";
 import { UpdateStage, Updates } from "updates.slint";
 import { SearchBar } from "search.slint";
 import { PasteWarning } from "paste.slint";
+import { HistoryEntry, HistoryPanel } from "history.slint";
 
-export { Look, Setting, SettingsView, UpdateStage, Updates }
+export { HistoryEntry, Look, Setting, SettingsView, UpdateStage, Updates }
 
 /// How long a command took, written at the height of its prompt.
 export struct DurationLabel {
@@ -127,7 +128,15 @@ export component AppWindow inherits Window {
     in property <[length]> failed-rows;
     in property <length> row-height;
     in property <[DurationLabel]> durations;
+    in-out property <bool> history-open;
+    in property <[HistoryEntry]> history-entries;
+    in property <int> history-selected;
+    in property <string> history-output;
 
+    callback history-filtered(query: string, failed-only: bool);
+    callback history-picked(index: int);
+    callback history-inserted();
+    callback history-copied();
     callback paste-answered(accepted: bool);
     callback search-edited(query: string);
     callback search-stepped(places: int);
@@ -168,6 +177,16 @@ export component AppWindow inherits Window {
         if (root.paste-open) {
             warning.take-keyboard();
         } else {
+            keyboard.focus();
+        }
+    }
+
+    changed history-open => {
+        if (root.history-open) {
+            root.settings-open = false;
+            root.search-open = false;
+            history.take-keyboard();
+        } else if (!root.paste-open) {
             keyboard.focus();
         }
     }
@@ -385,6 +404,24 @@ export component AppWindow inherits Window {
             edited(query) => { root.search-edited(query); }
             stepped(places) => { root.search-stepped(places); }
             closed => { root.search-open = false; }
+        }
+
+        history := HistoryPanel {
+            width: min(parent.width - 16px, 640px * Look.scale);
+            height: parent.height - 16px;
+            x: (parent.width - self.width) / 2;
+            y: root.history-open ? 8px : -self.height;
+            opacity: root.history-open ? 1 : 0;
+            visible: self.opacity > 0;
+            entries: root.history-entries;
+            selected: root.history-selected;
+            output: root.history-output;
+            animate y, opacity { duration: Look.calm; easing: ease-out; }
+            filtered(query, failed-only) => { root.history-filtered(query, failed-only); }
+            picked(index) => { root.history-picked(index); }
+            inserted => { root.history-inserted(); }
+            copied => { root.history-copied(); }
+            closed => { root.history-open = false; }
         }
 
         warning := PasteWarning {

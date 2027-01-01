@@ -10,6 +10,7 @@ mod session;
 mod style;
 mod view;
 
+pub use block::Record;
 pub use cell::Cell;
 pub use screen::{CursorShape, Screen, Snapshot};
 pub use session::{Launch, Session};

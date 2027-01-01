@@ -32,6 +32,7 @@ pub enum Command {
     PreviousPrompt,
     NextPrompt,
     CopyOutput,
+    History,
 }
 
 /// Command of a key press, if it is a shortcut of the terminal.
@@ -46,6 +47,7 @@ pub fn command(text: &str, modifiers: Modifiers, has_selection: bool) -> Option<
         'w' | '\u{17}' if control && modifiers.shift => Some(Command::CloseTab),
         'f' | '\u{6}' if control && modifiers.shift => Some(Command::Search),
         'o' | '\u{f}' if control && modifiers.shift => Some(Command::CopyOutput),
+        'h' | '\u{8}' if control && modifiers.shift => Some(Command::History),
         _ if control && modifiers.shift && is(Key::UpArrow) => Some(Command::PreviousPrompt),
         _ if control && modifiers.shift && is(Key::DownArrow) => Some(Command::NextPrompt),
         _ if control && modifiers.shift && (is(Key::Tab) || is(Key::Backtab)) => {

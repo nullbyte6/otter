@@ -43,6 +43,7 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[
     window.set_terminal_fonts(names(&fonts.terminal));
     window.set_settings(SettingsView {
         appearance: i32::from(settings.appearance),
+        save_history: settings.save_history,
         default_profile: settings
             .profile(profiles)
             .map_or(0, |index: usize| index as i32),

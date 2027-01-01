@@ -13,6 +13,7 @@ use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel, Weak};
 
 use crate::appearance;
 use crate::colors::{Rgb, Scheme};
+use crate::history::{self, History};
 use crate::keyboard::{self, Command, Modifiers};
 use crate::layout::CellSize;
 use crate::profiles::{self, Profile};
@@ -48,6 +49,7 @@ pub struct Terminal {
     profiles: Vec<Profile>,
     pending_scroll: isize,
     search: Search,
+    history: History,
     held_paste: Option<(i32, String)>,
     selecting: bool,
     size: (usize, usize),
@@ -84,6 +86,7 @@ impl Terminal {
             profiles,
             pending_scroll: 0,
             search: Search::default(),
+            history: History::default(),
             held_paste: None,
             selecting: false,
             size: INITIAL_SIZE,
@@ -221,6 +224,33 @@ impl Terminal {
         }
     }
 
+    /// Lists the saved commands that match a query.
+    pub fn filter_history(&mut self, window: &AppWindow, query: &str, failed_only: bool) {
+        self.history.filter(window, query, failed_only);
+    }
+
+    /// Selects a listed command.
+    pub fn select_history(&mut self, window: &AppWindow, index: i32) {
+        self.history.select(window, index);
+    }
+
+    /// Writes the selected command at the prompt, without running it.
+    pub fn insert_history(&mut self, window: &AppWindow) {
+        if let Some(command) = self.history.command() {
+            window.set_history_open(false);
+            self.send_pasted(command);
+        }
+    }
+
+    /// Puts what the selected command wrote in the clipboard.
+    pub fn copy_history(&self) {
+        if let Some(output) = self.history.output()
+            && let Err(error) = write_clipboard(output)
+        {
+            eprintln!("Otter could not copy: {error}");
+        }
+    }
+
     /// Looks for a text in the history of the active tab.
     pub fn look_for(&mut self, query: &str) {
         self.pending_scroll = 0;
@@ -261,6 +291,7 @@ impl Terminal {
             (window.get_view_width() * scale).round() as u32,
             (window.get_view_height() * scale).round() as u32,
         );
+        self.save_finished();
         if pixels.width == 0 || pixels.height == 0 {
             return;
         }
@@ -319,6 +350,28 @@ impl Terminal {
             Command::PreviousPrompt => self.jump_to_prompt(false),
             Command::NextPrompt => self.jump_to_prompt(true),
             Command::CopyOutput => self.copy_output(),
+            Command::History => self.open_history(),
+        }
+    }
+
+    /// Opens the panel of the saved commands, which takes the keyboard.
+    fn open_history(&mut self) {
+        if let Some(window) = self.window.upgrade() {
+            self.history.open(&window);
+            window.set_history_open(true);
+        }
+    }
+
+    /// Saves the commands that ended in any tab, when the settings ask for it.
+    fn save_finished(&self) {
+        for tab in &self.tabs {
+            for record in tab.session.take_finished() {
+                if self.settings.save_history
+                    && let Err(error) = history::save(record)
+                {
+                    eprintln!("Otter could not save the history: {error}");
+                }
+            }
         }
     }
 
@@ -442,19 +495,25 @@ impl Terminal {
         }
     }
 
-    /// Sends the text of the clipboard to the shell, asking first when it would run
-    /// several lines.
+    /// Sends the text of the clipboard to the shell.
     fn paste(&mut self) {
+        match Clipboard::new().and_then(|mut clipboard: Clipboard| clipboard.get_text()) {
+            Ok(text) => self.send_pasted(text),
+            Err(error) => eprintln!("Otter could not paste: {error}"),
+        }
+    }
+
+    /// Sends a text to the shell of the active tab, asking first when it would run several
+    /// lines.
+    fn send_pasted(&mut self, text: String) {
         let Some(tab) = self.tabs.get(self.active) else {
             return;
         };
-        match Clipboard::new().and_then(|mut clipboard: Clipboard| clipboard.get_text()) {
-            Ok(text) if tab.session.paste_runs_lines(&text) => {
-                let id: i32 = tab.id;
-                self.ask_to_paste(id, text);
-            }
-            Ok(text) => tab.session.paste(&text),
-            Err(error) => eprintln!("Otter could not paste: {error}"),
+        if tab.session.paste_runs_lines(&text) {
+            let id: i32 = tab.id;
+            self.ask_to_paste(id, text);
+        } else {
+            tab.session.paste(&text);
         }
     }
 

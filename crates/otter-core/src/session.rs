@@ -10,6 +10,7 @@ use portable_pty::{
 };
 use vte::Parser;
 
+use crate::block::Record;
 use crate::screen::{Screen, Snapshot};
 use crate::view::Position;
 
@@ -145,6 +146,11 @@ impl Session {
     /// What the last command that ended wrote, if the shell marks its commands.
     pub fn last_output(&self) -> Option<String> {
         lock(&self.screen).last_output()
+    }
+
+    /// Takes the records of the commands that ended since the last call.
+    pub fn take_finished(&self) -> Vec<Record> {
+        std::mem::take(&mut lock(&self.screen).finished)
     }
 
     /// Title that the running program gave, empty when it gave none.

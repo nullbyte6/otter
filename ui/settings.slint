@@ -18,6 +18,7 @@ export enum Setting {
     terminal-font,
     animations,
     default-profile,
+    save-history,
 }
 
 /// The values that the panel shows. The fonts are places in their lists.
@@ -32,6 +33,7 @@ export struct SettingsView {
     terminal-size: int,
     terminal-font: int,
     default-profile: int,
+    save-history: bool,
 }
 
 /// The settings, one below another.
@@ -205,6 +207,16 @@ export component SettingsPanel inherits Rectangle {
                         }
                     }
                 }
+            }
+
+            Caption {
+                text: @tr("History");
+            }
+
+            Toggle {
+                label: @tr("Save commands and output");
+                checked: root.values.save-history;
+                toggled => { root.changed(Setting.save-history, root.values.save-history ? 0 : 1); }
             }
 
             Caption {

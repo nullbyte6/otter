@@ -53,6 +53,9 @@ impl Perform for Screen {
         match params {
             [b"0" | b"2", title, ..] => self.title = String::from_utf8_lossy(title).into_owned(),
             [b"133", letter, rest @ ..] => self.mark(letter, rest.first().copied()),
+            [b"9", b"9", path @ ..] => {
+                self.folder = String::from_utf8_lossy(&path.join(&b';')).into_owned();
+            }
             _ => {}
         }
     }

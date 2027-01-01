@@ -7,6 +7,7 @@ mod appearance;
 mod colors;
 mod folder_picker;
 mod fonts;
+mod history;
 mod keyboard;
 mod layout;
 mod profiles;
@@ -55,6 +56,7 @@ fn main() -> Result<(), Failure> {
     connect_profiles(&window, &terminal);
     connect_search(&window, &terminal);
     connect_paste(&window, &terminal);
+    connect_history(&window, &terminal);
     update::remove_replaced();
     update::connect(&window);
     connect_drawing(&window, &terminal, &pending);
@@ -237,6 +239,44 @@ fn connect_paste(window: &AppWindow, terminal: &Shared) {
     window.on_paste_answered(move |accepted: bool| {
         act(&weak, &shared, |terminal: &mut Terminal| {
             terminal.answer_paste(accepted);
+        });
+    });
+}
+
+/// Hands what the history panel asks to the terminal.
+fn connect_history(window: &AppWindow, terminal: &Shared) {
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_history_filtered(move |query: SharedString, failed_only: bool| {
+        if let Some(window) = weak.upgrade() {
+            act(&weak, &shared, |terminal: &mut Terminal| {
+                terminal.filter_history(&window, &query, failed_only);
+            });
+        }
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_history_picked(move |index: i32| {
+        if let Some(window) = weak.upgrade() {
+            act(&weak, &shared, |terminal: &mut Terminal| {
+                terminal.select_history(&window, index);
+            });
+        }
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_history_inserted(move || {
+        if let Some(window) = weak.upgrade() {
+            act(&weak, &shared, |terminal: &mut Terminal| {
+                terminal.insert_history(&window);
+            });
+        }
+    });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.on_history_copied(move || {
+        act(&weak, &shared, |terminal: &mut Terminal| {
+            terminal.copy_history()
         });
     });
 }

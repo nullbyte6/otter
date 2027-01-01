@@ -1,0 +1,183 @@
+//! The panel that looks for a command of the past and shows what it wrote.
+
+import { Look } from "look.slint";
+import { ChoiceButton, Label, Toggle } from "controls.slint";
+
+/// A listed command. The detail holds its folder, its age and its duration.
+export struct HistoryEntry {
+    command: string,
+    detail: string,
+    failed: bool,
+}
+
+/// A search field, the commands that match it and the output of the selected one.
+export component HistoryPanel inherits Rectangle {
+    in property <[HistoryEntry]> entries;
+    in property <int> selected;
+    in property <string> output;
+
+    property <bool> failed-only;
+    property <length> row-height: 44px * Look.scale;
+
+    callback filtered(query: string, failed-only: bool);
+    callback picked(index: int);
+    callback inserted();
+    callback copied();
+    callback closed();
+
+    public function take-keyboard() {
+        input.text = "";
+        root.failed-only = false;
+        input.focus();
+    }
+
+    changed selected => {
+        list.content-y = min(0px, max(list.height - list.content-height,
+            min(-(root.selected + 1) * root.row-height + list.height,
+                max(list.content-y, -root.selected * root.row-height))));
+    }
+
+    background: Look.bar;
+    border-radius: 10px * Look.roundness;
+    border-width: 1px;
+    border-color: Look.outline;
+    clip: true;
+
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+
+        Rectangle {
+            height: 34px * Look.scale;
+            border-radius: 8px * Look.roundness;
+            border-width: 1px;
+            border-color: Look.outline;
+
+            Label {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                text: @tr("Search commands and folders");
+                color: Look.muted;
+                visible: input.text == "";
+            }
+
+            input := TextInput {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                color: Look.text;
+                font-size: Look.text-size;
+                vertical-alignment: center;
+                single-line: true;
+                edited => { root.filtered(self.text, root.failed-only); }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.closed();
+                        return accept;
+                    }
+                    if (event.text == Key.Return) {
+                        root.inserted();
+                        return accept;
+                    }
+                    if (event.text == Key.UpArrow) {
+                        root.picked(root.selected - 1);
+                        return accept;
+                    }
+                    if (event.text == Key.DownArrow) {
+                        root.picked(root.selected + 1);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+        }
+
+        Toggle {
+            label: @tr("Only failed");
+            checked: root.failed-only;
+            toggled => {
+                root.failed-only = !root.failed-only;
+                root.filtered(input.text, root.failed-only);
+            }
+        }
+
+        list := Flickable {
+            vertical-stretch: 3;
+            content-height: root.entries.length * root.row-height;
+
+            for entry[index] in root.entries: Rectangle {
+                y: index * root.row-height;
+                width: list.width;
+                height: root.row-height;
+                border-radius: 8px * Look.roundness;
+                background: index == root.selected ? Look.hover : transparent;
+
+                Rectangle {
+                    x: 2px;
+                    y: 8px;
+                    width: 3px;
+                    height: parent.height - 16px;
+                    background: entry.failed ? #e5534b : transparent;
+                }
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 8px;
+                    alignment: center;
+
+                    Label {
+                        text: entry.command;
+                    }
+
+                    Label {
+                        text: entry.detail;
+                        color: Look.muted;
+                        font-size: Look.text-size - 2px;
+                    }
+                }
+
+                TouchArea {
+                    clicked => { root.picked(index); }
+                }
+            }
+        }
+
+        Flickable {
+            vertical-stretch: 2;
+            content-width: max(self.width, written.preferred-width);
+            content-height: max(self.height, written.preferred-height);
+
+            written := Text {
+                x: 0;
+                y: 0;
+                text: root.output;
+                color: Look.muted;
+                font-family: "Cascadia Mono";
+                font-size: Look.text-size - 1px;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+
+            ChoiceButton {
+                label: @tr("Copy output");
+                clicked => { root.copied(); }
+            }
+
+            ChoiceButton {
+                label: @tr("Insert command");
+                clicked => { root.inserted(); }
+            }
+
+            ChoiceButton {
+                label: @tr("Close");
+                clicked => { root.closed(); }
+            }
+        }
+    }
+}
