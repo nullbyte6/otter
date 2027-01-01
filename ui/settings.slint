@@ -8,6 +8,7 @@ export enum Setting {
     appearance,
     accent,
     roundness,
+    padding,
     interface-size,
     interface-font,
     terminal-size,
@@ -20,6 +21,7 @@ export struct SettingsView {
     appearance: int,
     accent: int,
     roundness: int,
+    padding: int,
     interface-size: int,
     interface-font: int,
     terminal-size: int,
@@ -131,6 +133,14 @@ export component SettingsPanel inherits Rectangle {
                 limits: { minimum: 10, maximum: 28, step: 1 };
                 value: root.values.terminal-size;
                 edited(value) => { root.changed(Setting.terminal-size, value); }
+            }
+
+            LabeledSlider {
+                label: @tr("Padding");
+                unit: " px";
+                limits: { minimum: 0, maximum: 32, step: 2 };
+                value: root.values.padding;
+                edited(value) => { root.changed(Setting.padding, value); }
             }
 
             Caption {

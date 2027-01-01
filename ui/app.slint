@@ -83,6 +83,8 @@ export component AppWindow inherits Window {
     in property <[string]> interface-fonts;
     in property <[string]> terminal-fonts;
 
+    property <length> margin: root.settings.padding * 1px;
+
     in-out property <bool> settings-open;
 
     callback key-typed(text: string, control: bool, alt: bool, shift: bool);
@@ -99,8 +101,8 @@ export component AppWindow inherits Window {
     callback wheeled(delta: length);
     callback scroll-step();
 
-    out property <length> view-width: view.width;
-    out property <length> view-height: view.height;
+    out property <length> view-width: max(0px, view.width - 2 * root.margin);
+    out property <length> view-height: max(0px, view.height - 2 * root.margin);
 
     property <bool> switching;
 
@@ -184,6 +186,10 @@ export component AppWindow inherits Window {
         height: root.height - bar.height;
 
         Rectangle {
+            x: root.margin;
+            y: root.margin;
+            width: root.view-width;
+            height: root.view-height;
             opacity: root.switching && Look.animations ? 0.25 : 1;
             animate opacity { duration: root.switching ? 0ms : Look.calm; }
 
@@ -212,7 +218,7 @@ export component AppWindow inherits Window {
             pointer-event(event) => {
                 if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                     root.settings-open = false;
-                    root.pressed(self.mouse-x, self.mouse-y);
+                    root.pressed(self.mouse-x - root.margin, self.mouse-y - root.margin);
                 } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
                     root.released();
                 } else if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
@@ -220,7 +226,7 @@ export component AppWindow inherits Window {
                 }
             }
             moved => {
-                root.dragged(self.mouse-x, self.mouse-y);
+                root.dragged(self.mouse-x - root.margin, self.mouse-y - root.margin);
             }
             scroll-event(event) => {
                 root.wheeled(event.delta-y);

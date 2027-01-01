@@ -28,6 +28,7 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts) {
         appearance: i32::from(settings.appearance),
         accent: settings.accent,
         roundness: settings.roundness,
+        padding: settings.padding,
         interface_size: settings.interface_size,
         interface_font: place(&fonts.interface, &settings.interface_font),
         terminal_size: settings.terminal_size,
