@@ -1,15 +1,15 @@
 [workspace]
-members = ["crates/taki-core"]
+members = ["crates/otter-core"]
 
 [package]
-name = "taki"
+name = "otter"
 version = "27.1.0"
 edition = "2024"
 
 [dependencies]
 glyphon = "0.12"
 slint = { version = "~1.19", features = ["renderer-femtovg-wgpu", "unstable-wgpu-30"] }
-taki-core = { path = "crates/taki-core" }
+otter-core = { path = "crates/otter-core" }
 
 [build-dependencies]
 slint-build = "~1.19"

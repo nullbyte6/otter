@@ -1,9 +1,9 @@
-# AGENTS.md — Taki Development Instructions
+# AGENTS.md — Otter Development Instructions
 
 ## Project rules
-These instructions apply to the entire Taki repository and to all tasks performed by any coding agent.
+These instructions apply to the entire Otter repository and to all tasks performed by any coding agent.
 
-Taki is a terminal emulator for Windows written entirely in Rust, with a GPL v3 license. It is designed to be integrated into Koi, a local desktop assistant, so its terminal core must be a library that does not depend on Taki's interface.
+Otter is a terminal emulator for Windows written entirely in Rust, with a GPL v3 license. It is designed to be integrated into Koi, a local desktop assistant, so its terminal core must be a library that does not depend on Otter's interface.
 
 ### 1. Code style
 - Write code that is easy to read and understand. Prefer the straightforward solution over the clever one.

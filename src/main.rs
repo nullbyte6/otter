@@ -1,4 +1,4 @@
-//! Taki, a terminal emulator for Windows.
+//! Otter, a terminal emulator for Windows.
 
 #![windows_subsystem = "windows"]
 
@@ -10,14 +10,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use otter_core::{Session, Snapshot};
 use renderer::{CellSize, Renderer};
 use slint::wgpu_30::WGPUConfiguration;
 use slint::{ComponentHandle, GraphicsAPI, RenderingState, SharedString, Weak};
-use taki_core::{Session, Snapshot};
 
 slint::include_modules!();
 
-/// Failure that stops Taki.
+/// Failure that stops Otter.
 type Failure = Box<dyn std::error::Error>;
 
 /// What exists once the graphics device is ready.
@@ -106,7 +106,7 @@ fn start_on_setup(
                     request_refresh(&weak, &pending);
                 }
                 Err(error) => {
-                    eprintln!("Taki could not start the shell: {error}");
+                    eprintln!("Otter could not start the shell: {error}");
                     let _ = slint::quit_event_loop();
                 }
             }
@@ -152,7 +152,7 @@ fn draw(window: &AppWindow, terminal: &mut Terminal) {
         .draw(&snapshot.lines, pixels.width, pixels.height, scale)
     {
         Ok(picture) => window.set_picture(picture),
-        Err(error) => eprintln!("Taki could not draw: {error}"),
+        Err(error) => eprintln!("Otter could not draw: {error}"),
     }
     window.set_cell_width(cell.width);
     window.set_cell_height(cell.height);
@@ -170,6 +170,6 @@ fn fit_grid(terminal: &mut Terminal, pixels: slint::PhysicalSize, scale: f32) {
     }
     match terminal.session.resize(columns, rows) {
         Ok(()) => terminal.size = (columns, rows),
-        Err(error) => eprintln!("Taki could not resize the shell: {error}"),
+        Err(error) => eprintln!("Otter could not resize the shell: {error}"),
     }
 }

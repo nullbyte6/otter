@@ -3326,6 +3326,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "otter"
+version = "27.1.0"
+dependencies = [
+ "glyphon",
+ "otter-core",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "otter-core"
+version = "27.1.0"
+dependencies = [
+ "portable-pty",
+ "vte",
+]
+
+[[package]]
 name = "owned_ttf_parser"
 version = "0.25.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4573,24 +4591,6 @@ checksum = "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d"
 dependencies = [
  "serde",
  "slotmap",
-]
-
-[[package]]
-name = "taki"
-version = "27.1.0"
-dependencies = [
- "glyphon",
- "slint",
- "slint-build",
- "taki-core",
-]
-
-[[package]]
-name = "taki-core"
-version = "27.1.0"
-dependencies = [
- "portable-pty",
- "vte",
 ]
 
 [[package]]
