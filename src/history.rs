@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use otter_core::Record;
+use otter_core::{Record, redact};
 use serde::{Deserialize, Serialize};
 use slint::{ModelRc, VecModel};
 
@@ -100,7 +100,7 @@ impl History {
     }
 }
 
-/// Saves a command that ended. One typed after a space is not kept.
+/// Saves a command that ended, without its secrets. One typed after a space is not kept.
 pub fn save(record: Record) -> std::io::Result<()> {
     if record.command.starts_with(' ') || record.command.trim().is_empty() {
         return Ok(());
@@ -114,10 +114,10 @@ pub fn save(record: Record) -> std::io::Result<()> {
     let entry: Entry = Entry {
         time: seconds_now(),
         folder: record.folder,
-        command: record.command,
+        command: redact(&record.command),
         failed: record.failed,
         milliseconds: record.duration.as_millis() as u64,
-        output: record.output,
+        output: redact(&record.output),
     };
     let mut line: Vec<u8> = serde_json::to_vec(&entry)?;
     line.push(b'\n');
@@ -143,7 +143,12 @@ fn load() -> Vec<Entry> {
     }
     kept.iter()
         .rev()
-        .filter_map(|line: &&str| serde_json::from_str(line).ok())
+        .filter_map(|line: &&str| serde_json::from_str::<Entry>(line).ok())
+        .map(|entry: Entry| Entry {
+            command: redact(&entry.command),
+            output: redact(&entry.output),
+            ..entry
+        })
         .collect()
 }
 

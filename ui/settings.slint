@@ -19,6 +19,7 @@ export enum Setting {
     animations,
     default-profile,
     save-history,
+    hide-secrets,
 }
 
 /// The values that the panel shows. The fonts are places in their lists.
@@ -34,6 +35,7 @@ export struct SettingsView {
     terminal-font: int,
     default-profile: int,
     save-history: bool,
+    hide-secrets: bool,
 }
 
 /// The settings, one below another.
@@ -217,6 +219,12 @@ export component SettingsPanel inherits Rectangle {
                 label: @tr("Save commands and output");
                 checked: root.values.save-history;
                 toggled => { root.changed(Setting.save-history, root.values.save-history ? 0 : 1); }
+            }
+
+            Toggle {
+                label: @tr("Hide secrets on screen");
+                checked: root.values.hide-secrets;
+                toggled => { root.changed(Setting.hide-secrets, root.values.hide-secrets ? 0 : 1); }
             }
 
             Caption {

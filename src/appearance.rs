@@ -44,6 +44,7 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[
     window.set_settings(SettingsView {
         appearance: i32::from(settings.appearance),
         save_history: settings.save_history,
+        hide_secrets: settings.hide_secrets,
         default_profile: settings
             .profile(profiles)
             .map_or(0, |index: usize| index as i32),

@@ -6,19 +6,23 @@ use crate::screen::{Screen, Snapshot};
 /// A cell, by the number of its line and its column.
 ///
 /// The number of a line does not change while it scrolls into the history.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Position {
     pub line: usize,
     pub column: usize,
 }
 
 impl Screen {
-    /// Copies the visible cells and the state of the cursor.
-    pub fn snapshot(&self) -> Snapshot {
+    /// Copies the visible cells and the state of the cursor, masking the secrets when
+    /// `hide_secrets`.
+    pub fn snapshot(&self, hide_secrets: bool) -> Snapshot {
         let first: usize = self.history.len() - self.view_offset;
-        let lines: Vec<Vec<Cell>> = (first..first + self.rows)
+        let mut lines: Vec<Vec<Cell>> = (first..first + self.rows)
             .filter_map(|index: usize| self.line(index).cloned())
             .collect();
+        if hide_secrets {
+            self.mask_secrets(&mut lines, first);
+        }
         let cursor_row: usize = self.cursor.row + self.view_offset;
         Snapshot {
             lines,

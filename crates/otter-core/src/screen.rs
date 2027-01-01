@@ -1,5 +1,6 @@
 //! Grid of cells that the output of the shell draws on.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use unicode_width::UnicodeWidthChar;
@@ -8,6 +9,7 @@ use crate::block::{Block, Record};
 use crate::cell::Cell;
 use crate::history::History;
 use crate::style::{Color, Style};
+use crate::view::Position;
 
 /// Width of the tab stops, in columns.
 const TAB_WIDTH: usize = 8;
@@ -56,6 +58,7 @@ pub struct Screen {
     pub(crate) blocks: Vec<Block>,
     pub(crate) folder: String,
     pub(crate) finished: Vec<Record>,
+    pub(crate) revealed: HashSet<Position>,
     pub(crate) view_offset: usize,
     main_lines: Option<Lines>,
     pub(crate) cursor: Cursor,
@@ -82,6 +85,7 @@ impl Screen {
             blocks: Vec::new(),
             folder: String::new(),
             finished: Vec::new(),
+            revealed: HashSet::new(),
             view_offset: 0,
             main_lines: None,
             cursor: Cursor::default(),

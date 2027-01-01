@@ -61,6 +61,7 @@ pub struct Settings {
     pub terminal_font: String,
     pub animations: bool,
     pub save_history: bool,
+    pub hide_secrets: bool,
     pub default_profile: String,
     pub start_folders: BTreeMap<String, PathBuf>,
 }
@@ -80,6 +81,7 @@ impl Default for Settings {
             terminal_font: String::new(),
             animations: true,
             save_history: true,
+            hide_secrets: true,
             default_profile: String::new(),
             start_folders: BTreeMap::new(),
         }
@@ -150,6 +152,7 @@ impl Settings {
             Setting::TerminalFont => choose(&mut self.terminal_font, &fonts.terminal, value),
             Setting::Animations => self.animations = value != 0,
             Setting::SaveHistory => self.save_history = value != 0,
+            Setting::HideSecrets => self.hide_secrets = value != 0,
             Setting::DefaultProfile => {
                 if let Some(profile) = usize::try_from(value)
                     .ok()

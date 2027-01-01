@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use crate::cell::Cell;
 use crate::screen::Screen;
+use crate::secrets::redact;
 use crate::view::Position;
 
 /// Columns at the right of a prompt that must be empty to write its duration there.
@@ -97,7 +98,7 @@ impl Screen {
 
     /// Keeps the record of the command that just ended, with its output.
     fn record(&mut self, mut record: Record) {
-        let output: String = self.last_output().unwrap_or_default();
+        let output: String = redact(&self.last_output().unwrap_or_default());
         let lines: Vec<&str> = output.lines().collect();
         record.output = lines[lines.len().saturating_sub(RECORDED_LINES)..].join("\n");
         self.finished.push(record);

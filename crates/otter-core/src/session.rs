@@ -153,6 +153,11 @@ impl Session {
         std::mem::take(&mut lock(&self.screen).finished)
     }
 
+    /// Reveals the secret under a position, or hides it again, if there is one.
+    pub fn toggle_secret(&self, position: Position) -> bool {
+        lock(&self.screen).toggle_secret(position)
+    }
+
     /// Title that the running program gave, empty when it gave none.
     pub fn title(&self) -> String {
         lock(&self.screen).title.clone()
@@ -170,9 +175,9 @@ impl Session {
         lock(&self.screen).application_cursor_keys()
     }
 
-    /// Copies what the screen shows.
-    pub fn snapshot(&self) -> Snapshot {
-        lock(&self.screen).snapshot()
+    /// Copies what the screen shows, masking the secrets when `hide_secrets`.
+    pub fn snapshot(&self, hide_secrets: bool) -> Snapshot {
+        lock(&self.screen).snapshot(hide_secrets)
     }
 }
 

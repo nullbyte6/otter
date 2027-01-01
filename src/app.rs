@@ -189,8 +189,16 @@ impl Terminal {
         }
     }
 
-    /// Stops marking.
+    /// Stops marking. A click that marked nothing reveals or hides the secret under it.
     pub fn end_selection(&mut self) {
+        if self.selecting
+            && self.settings.hide_secrets
+            && let Some(tab) = self.tabs.get(self.active)
+            && let Some(selection) = tab.selection
+            && selection.is_empty()
+        {
+            tab.session.toggle_secret(selection.range().0);
+        }
         self.selecting = false;
     }
 
@@ -307,7 +315,7 @@ impl Terminal {
             self.search.refresh(&tab.session);
             window.set_search_count(self.search.count().into());
         }
-        let snapshot: Snapshot = tab.session.snapshot();
+        let snapshot: Snapshot = tab.session.snapshot(self.settings.hide_secrets);
         let scheme: Scheme = Scheme::new(self.settings.appearance, appearance::accent(window));
         self.first_line = snapshot.first_line;
         let highlights: Vec<Highlight> = self.highlights(window.get_search_open(), &scheme);
