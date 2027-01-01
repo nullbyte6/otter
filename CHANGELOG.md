@@ -21,6 +21,8 @@
 - Add the duration of the commands that take a second or more.
 - Add the saved history of commands, with their folder, result and output, searched with
   Ctrl+Shift+H.
+- Add the arranging of the toolbar: holding Alt shows a grid where its pieces are dragged,
+  and the order is kept in `.otter/layout.json`.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.

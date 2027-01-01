@@ -18,6 +18,7 @@ mod selection;
 mod settings;
 mod shell_integration;
 mod tabs;
+mod toolbar;
 mod update;
 
 use std::cell::RefCell;
@@ -59,6 +60,7 @@ fn main() -> Result<(), Failure> {
     connect_history(&window, &terminal);
     update::remove_replaced();
     update::connect(&window);
+    toolbar::connect(&window);
     connect_drawing(&window, &terminal, &pending);
     start_on_setup(&window, &terminal, &pending)?;
 

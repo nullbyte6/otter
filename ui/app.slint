@@ -2,93 +2,20 @@
 //! and the input.
 
 import { Look } from "look.slint";
-import { FlatButton, Label, OptionRow } from "controls.slint";
+import { Label } from "controls.slint";
+import { TabInfo, Toolbar } from "toolbar.slint";
 import { Setting, SettingsPanel, SettingsView } from "settings.slint";
 import { UpdateStage, Updates } from "updates.slint";
 import { SearchBar } from "search.slint";
 import { PasteWarning } from "paste.slint";
 import { HistoryEntry, HistoryPanel } from "history.slint";
 
-export { HistoryEntry, Look, Setting, SettingsView, UpdateStage, Updates }
+export { HistoryEntry, Look, Setting, SettingsView, UpdateStage, Updates, TabInfo }
 
 /// How long a command took, written at the height of its prompt.
 export struct DurationLabel {
     top: length,
     text: string,
-}
-
-/// What the tab bar shows of a tab.
-export struct TabInfo {
-    id: int,
-    title: string,
-    active: bool,
-    closing: bool,
-}
-
-/// A tab of the bar, which grows when it opens and shrinks when it closes, after which
-/// it is `gone`.
-component TabButton inherits Rectangle {
-    in property <TabInfo> tab;
-
-    callback selected();
-    callback closed();
-    callback gone();
-
-    property <bool> opened;
-    property <float> grown: root.opened && !root.tab.closing ? 1 : 0;
-
-    width: 180px * Look.scale * root.grown;
-    opacity: root.grown;
-    clip: true;
-    border-top-left-radius: 8px * Look.roundness;
-    border-top-right-radius: 8px * Look.roundness;
-    background: root.tab.active ? Look.background : select.has-hover ? Look.hover : Look.hover.with-alpha(0);
-    animate background { duration: Look.quick; }
-    animate grown { duration: Look.calm; easing: ease-out; }
-
-    init => { self.opened = true; }
-
-    Timer {
-        interval: max(1ms, Look.calm);
-        running: root.tab.closing;
-        triggered => {
-            self.running = false;
-            root.gone();
-        }
-    }
-
-    select := TouchArea {
-        clicked => { root.selected(); }
-    }
-
-    Label {
-        x: 12px;
-        width: max(0px, parent.width - close.width - 20px);
-        height: 100%;
-        text: root.tab.title;
-        color: root.tab.active ? Look.text : Look.muted;
-        animate color { duration: Look.quick; }
-    }
-
-    close := FlatButton {
-        x: parent.width - self.width - 5px;
-        y: (parent.height - self.height) / 2;
-        width: 26px * Look.scale;
-        height: 24px * Look.scale;
-        clicked => { root.closed(); }
-        Path {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            width: 20px * Look.scale;
-            height: self.width;
-            viewbox-width: 24;
-            viewbox-height: 24;
-            commands: "M 6 6 L 18 18 M 18 6 L 6 18";
-            stroke: Look.text;
-            stroke-width: 1.6px;
-            fill: transparent;
-        }
-    }
 }
 
 /// Main window.
@@ -140,6 +67,28 @@ export component AppWindow inherits Window {
     callback paste-answered(accepted: bool);
     callback search-edited(query: string);
     callback search-stepped(places: int);
+    in property <[int]> toolbar-slots: [0, 1, 2, 3];
+    in property <int> toolbar-left: 4;
+    property <bool> alt-held;
+    property <bool> arranging;
+
+    callback toolbar-dragged(item: int, center: length, width: length, widths: [length]);
+    callback arranged();
+
+    public function stop-arranging() {
+        root.alt-held = false;
+        if (root.arranging) {
+            root.arranging = false;
+            root.arranged();
+        }
+    }
+
+    Timer {
+        interval: 1s;
+        running: root.alt-held && !root.arranging;
+        triggered => { root.arranging = true; }
+    }
+
     callback key-typed(text: string, control: bool, alt: bool, shift: bool);
     callback resized();
     callback refresh();
@@ -207,119 +156,22 @@ export component AppWindow inherits Window {
         triggered => { root.scroll-step(); }
     }
 
-    bar := Rectangle {
+    bar := Toolbar {
         y: 0;
-        height: 34px * max(1, Look.scale);
-        background: Look.bar;
-        animate background { duration: Look.calm; }
-
-        HorizontalLayout {
-            alignment: start;
-            padding-left: 4px;
-            spacing: 2px;
-
-            for tab in root.tabs: VerticalLayout {
-                padding-top: 3px;
-
-                TabButton {
-                    tab: tab;
-                    selected => { root.tab-selected(tab.id); }
-                    closed => { root.tab-closed(tab.id); }
-                    gone => { root.tab-gone(tab.id); }
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-
-                FlatButton {
-                    width: 32px * Look.scale;
-                    height: 28px * Look.scale;
-                    clicked => { root.tab-opened(); }
-                    Path {
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        width: 19px * Look.scale;
-                        height: self.width;
-                        viewbox-width: 24;
-                        viewbox-height: 24;
-                        commands: "M 12 3 L 12 21 M 3 12 L 21 12";
-                        stroke: Look.text;
-                        stroke-width: 1.6px;
-                        fill: transparent;
-                    }
-                }
-            }
-
-            if root.profiles.length > 1: VerticalLayout {
-                alignment: center;
-
-                arrow := FlatButton {
-                    width: 20px * Look.scale;
-                    height: 28px * Look.scale;
-                    clicked => { menu.show(); }
-                    Path {
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        width: 16px * Look.scale;
-                        height: self.width;
-                        viewbox-width: 24;
-                        viewbox-height: 24;
-                        commands: "M 6 9 L 12 15 L 18 9";
-                        stroke: Look.text;
-                        stroke-width: 1.6px;
-                        fill: transparent;
-                    }
-
-                    menu := PopupWindow {
-                        x: 0px;
-                        y: arrow.height + 4px;
-                        width: 200px * Look.scale;
-                        height: root.profiles.length * (34px * Look.scale + 2px) + 8px;
-
-                        Rectangle {
-                            border-radius: 10px * Look.roundness;
-                            border-width: 1px;
-                            border-color: Look.outline;
-                            background: Look.bar;
-
-                            VerticalLayout {
-                                padding: 4px;
-                                spacing: 2px;
-
-                                for profile[index] in root.profiles: OptionRow {
-                                    label: profile;
-                                    clicked => { root.profile-chosen(index); }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-
-                FlatButton {
-                    width: 32px * Look.scale;
-                    height: 28px * Look.scale;
-                    clicked => { root.settings-open = !root.settings-open; }
-                    Path {
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        width: 19px * Look.scale;
-                        height: self.width;
-                        viewbox-width: 24;
-                        viewbox-height: 24;
-                        commands: "M 19.3 10.2 L 21.9 10.6 L 21.9 13.4 L 19.3 13.8 L 18.4 15.9 L 20.0 18.0 L 18.0 20.0 L 15.9 18.4 L 13.8 19.3 L 13.4 21.9 L 10.6 21.9 L 10.2 19.3 L 8.1 18.4 L 6.0 20.0 L 4.0 18.0 L 5.6 15.9 L 4.7 13.8 L 2.1 13.4 L 2.1 10.6 L 4.7 10.2 L 5.6 8.1 L 4.0 6.0 L 6.0 4.0 L 8.1 5.6 L 10.2 4.7 L 10.6 2.1 L 13.4 2.1 L 13.8 4.7 L 15.9 5.6 L 18.0 4.0 L 20.0 6.0 L 18.4 8.1 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12 Z";
-                        stroke: root.settings-open ? Look.accent : Look.text;
-                        stroke-width: 1.6px;
-                        fill: transparent;
-                        animate stroke { duration: Look.quick; }
-                    }
-                }
-            }
-        }
+        width: parent.width;
+        tabs: root.tabs;
+        profiles: root.profiles;
+        slots: root.toolbar-slots;
+        left-count: root.toolbar-left;
+        arranging: root.arranging;
+        settings-open: root.settings-open;
+        tab-selected(id) => { root.tab-selected(id); }
+        tab-closed(id) => { root.tab-closed(id); }
+        tab-gone(id) => { root.tab-gone(id); }
+        tab-opened => { root.tab-opened(); }
+        profile-chosen(index) => { root.profile-chosen(index); }
+        settings-toggled => { root.settings-open = !root.settings-open; }
+        dragged(item, center, width, widths) => { root.toolbar-dragged(item, center, width, widths); }
     }
 
     view := Rectangle {
@@ -459,12 +311,23 @@ export component AppWindow inherits Window {
     keyboard := FocusScope {
         width: 0;
         key-pressed(event) => {
+            if (event.text == Key.Alt && !event.modifiers.control) {
+                root.alt-held = true;
+                return accept;
+            }
+            root.stop-arranging();
             root.key-typed(
                 event.text,
                 event.modifiers.control,
                 event.modifiers.alt,
                 event.modifiers.shift,
             );
+            accept
+        }
+        key-released(event) => {
+            if (event.text == Key.Alt) {
+                root.stop-arranging();
+            }
             accept
         }
     }

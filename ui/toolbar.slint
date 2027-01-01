@@ -1,0 +1,347 @@
+//! The toolbar: the tabs and its buttons, which can be dragged around while arranging.
+
+import { Look } from "look.slint";
+import { FlatButton, Label, OptionRow } from "controls.slint";
+
+/// What the tab bar shows of a tab.
+export struct TabInfo {
+    id: int,
+    title: string,
+    active: bool,
+    closing: bool,
+}
+
+/// A tab of the bar, which grows when it opens and shrinks when it closes, after which
+/// it is `gone`.
+component TabButton inherits Rectangle {
+    in property <TabInfo> tab;
+
+    callback selected();
+    callback closed();
+    callback gone();
+
+    property <bool> opened;
+    property <float> grown: root.opened && !root.tab.closing ? 1 : 0;
+
+    width: 180px * Look.scale * root.grown;
+    opacity: root.grown;
+    clip: true;
+    border-top-left-radius: 8px * Look.roundness;
+    border-top-right-radius: 8px * Look.roundness;
+    background: root.tab.active ? Look.background : select.has-hover ? Look.hover : Look.hover.with-alpha(0);
+    animate background { duration: Look.quick; }
+    animate grown { duration: Look.calm; easing: ease-out; }
+
+    init => { self.opened = true; }
+
+    Timer {
+        interval: max(1ms, Look.calm);
+        running: root.tab.closing;
+        triggered => {
+            self.running = false;
+            root.gone();
+        }
+    }
+
+    select := TouchArea {
+        clicked => { root.selected(); }
+    }
+
+    Label {
+        x: 12px;
+        width: max(0px, parent.width - close.width - 20px);
+        height: 100%;
+        text: root.tab.title;
+        color: root.tab.active ? Look.text : Look.muted;
+        animate color { duration: Look.quick; }
+    }
+
+    close := FlatButton {
+        x: parent.width - self.width - 5px;
+        y: (parent.height - self.height) / 2;
+        width: 26px * Look.scale;
+        height: 24px * Look.scale;
+        clicked => { root.closed(); }
+        Path {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 20px * Look.scale;
+            height: self.width;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M 6 6 L 18 18 M 18 6 L 6 18";
+            stroke: Look.text;
+            stroke-width: 1.6px;
+            fill: transparent;
+        }
+    }
+}
+
+/// A piece of the toolbar, which slides to its place. While arranging it dances and is
+/// dragged, and the others make room for it.
+component Movable inherits Rectangle {
+    in property <length> home;
+    in property <length> room;
+    in property <bool> arranging;
+    in property <angle> sway;
+
+    property <bool> held;
+    property <length> pointer;
+
+    callback dragged(center: length);
+
+    x: root.held ? clamp(root.pointer - self.width / 2, 0px, root.room - self.width) : root.home;
+    y: 0;
+
+    animate x {
+        duration: root.arranging && !root.held ? Look.calm : 0ms;
+        easing: ease-out;
+    }
+
+    changed arranging => {
+        if (!self.arranging) {
+            self.held = false;
+        }
+    }
+
+    Rectangle {
+        transform-rotation: root.arranging && !root.held && Look.animations
+            ? sin(animation-tick() / 560ms * 360deg) * root.sway : 0deg;
+        transform-origin: { x: self.width / 2, y: self.height / 2 };
+
+        @children
+    }
+
+    if root.arranging: Rectangle {
+        x: 1px;
+        y: 3px;
+        width: parent.width - 2px;
+        height: parent.height - 6px;
+        border-radius: 6px * Look.roundness;
+        border-width: 1px;
+        border-color: Look.accent.with-alpha(root.held ? 1 : 0.5);
+        background: Look.accent.with-alpha(root.held ? 0.18 : 0);
+
+        TouchArea {
+            mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+            moved => {
+                root.pointer = self.absolute-position.x + self.mouse-x;
+                root.held = true;
+                root.dragged(root.pointer);
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    root.held = false;
+                }
+            }
+        }
+    }
+}
+
+/// The tabs, the button of a new one, the list of shells and the settings, each at its
+/// slot. The first `left-count` slots are on the left and the others on the right.
+export component Toolbar inherits Rectangle {
+    in property <[TabInfo]> tabs;
+    in property <[string]> profiles;
+    in property <[int]> slots;
+    in property <int> left-count;
+    in property <bool> arranging;
+    in property <bool> settings-open;
+
+    property <length> gap: 4px;
+    property <[length]> widths: [
+        strip.preferred-width,
+        34px * Look.scale,
+        root.profiles.length > 1 ? 22px * Look.scale : 0px,
+        34px * Look.scale,
+    ];
+
+    callback tab-selected(id: int);
+    callback tab-closed(id: int);
+    callback tab-gone(id: int);
+    callback tab-opened();
+    callback profile-chosen(index: int);
+    callback settings-toggled();
+    callback dragged(item: int, center: length, width: length, widths: [length]);
+
+    /// The width that a piece takes before the one at a slot on its side.
+    pure function before(piece: int, slot: int) -> length {
+        return root.slots[piece] < slot
+            && (root.slots[piece] < root.left-count) == (slot < root.left-count)
+            ? root.widths[piece] : 0px;
+    }
+
+    /// The width that a piece takes from the one at a slot to the right end.
+    pure function from(piece: int, slot: int) -> length {
+        return root.slots[piece] >= slot ? root.widths[piece] : 0px;
+    }
+
+    /// Where the piece at a slot starts.
+    pure function place(slot: int) -> length {
+        return slot < root.left-count
+            ? root.gap + root.before(0, slot) + root.before(1, slot) + root.before(2, slot)
+                + root.before(3, slot)
+            : root.width - root.gap - root.from(0, slot) - root.from(1, slot)
+                - root.from(2, slot) - root.from(3, slot);
+    }
+
+    function drag(item: int, center: length) {
+        root.dragged(item, center - root.gap, root.width - 2 * root.gap, root.widths);
+    }
+
+    height: 34px * max(1, Look.scale);
+    background: Look.bar;
+    animate background { duration: Look.calm; }
+
+    for line in floor(root.width / 34px): Rectangle {
+        x: (line + 1) * 34px;
+        width: 1px;
+        background: Look.outline;
+        opacity: root.arranging ? 0.6 : 0;
+        animate opacity { duration: Look.calm; }
+    }
+
+    Movable {
+        home: root.place(root.slots[0]);
+        room: root.width;
+        width: root.widths[0];
+        height: parent.height;
+        arranging: root.arranging;
+        sway: 0.5deg;
+        dragged(center) => { root.drag(0, center); }
+
+        strip := HorizontalLayout {
+            x: 0;
+            width: self.preferred-width;
+            alignment: start;
+            spacing: 2px;
+
+            for tab in root.tabs: VerticalLayout {
+                padding-top: 3px;
+
+                TabButton {
+                    tab: tab;
+                    selected => { root.tab-selected(tab.id); }
+                    closed => { root.tab-closed(tab.id); }
+                    gone => { root.tab-gone(tab.id); }
+                }
+            }
+        }
+    }
+
+    Movable {
+        home: root.place(root.slots[1]);
+        room: root.width;
+        width: root.widths[1];
+        height: parent.height;
+        arranging: root.arranging;
+        sway: 7deg;
+        dragged(center) => { root.drag(1, center); }
+
+        FlatButton {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 32px * Look.scale;
+            height: 28px * Look.scale;
+            clicked => { root.tab-opened(); }
+            Path {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 19px * Look.scale;
+                height: self.width;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M 12 3 L 12 21 M 3 12 L 21 12";
+                stroke: Look.text;
+                stroke-width: 1.6px;
+                fill: transparent;
+            }
+        }
+    }
+
+    shells := Movable {
+        home: root.place(root.slots[2]);
+        room: root.width;
+        width: root.widths[2];
+        height: parent.height;
+        visible: root.profiles.length > 1;
+        arranging: root.arranging;
+        sway: 7deg;
+        dragged(center) => { root.drag(2, center); }
+
+        arrow := FlatButton {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 20px * Look.scale;
+            height: 28px * Look.scale;
+            clicked => { menu.show(); }
+            Path {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 16px * Look.scale;
+                height: self.width;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M 6 9 L 12 15 L 18 9";
+                stroke: Look.text;
+                stroke-width: 1.6px;
+                fill: transparent;
+            }
+
+            menu := PopupWindow {
+                x: min(0px, root.width - shells.x - self.width - 4px);
+                y: arrow.height + 4px;
+                width: 200px * Look.scale;
+                height: root.profiles.length * (34px * Look.scale + 2px) + 8px;
+
+                Rectangle {
+                    border-radius: 10px * Look.roundness;
+                    border-width: 1px;
+                    border-color: Look.outline;
+                    background: Look.bar;
+
+                    VerticalLayout {
+                        padding: 4px;
+                        spacing: 2px;
+
+                        for profile[index] in root.profiles: OptionRow {
+                            label: profile;
+                            clicked => { root.profile-chosen(index); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Movable {
+        home: root.place(root.slots[3]);
+        room: root.width;
+        width: root.widths[3];
+        height: parent.height;
+        arranging: root.arranging;
+        sway: 7deg;
+        dragged(center) => { root.drag(3, center); }
+
+        FlatButton {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 32px * Look.scale;
+            height: 28px * Look.scale;
+            clicked => { root.settings-toggled(); }
+            Path {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 19px * Look.scale;
+                height: self.width;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M 19.3 10.2 L 21.9 10.6 L 21.9 13.4 L 19.3 13.8 L 18.4 15.9 L 20.0 18.0 L 18.0 20.0 L 15.9 18.4 L 13.8 19.3 L 13.4 21.9 L 10.6 21.9 L 10.2 19.3 L 8.1 18.4 L 6.0 20.0 L 4.0 18.0 L 5.6 15.9 L 4.7 13.8 L 2.1 13.4 L 2.1 10.6 L 4.7 10.2 L 5.6 8.1 L 4.0 6.0 L 6.0 4.0 L 8.1 5.6 L 10.2 4.7 L 10.6 2.1 L 13.4 2.1 L 13.8 4.7 L 15.9 5.6 L 18.0 4.0 L 20.0 6.0 L 18.4 8.1 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12 Z";
+                stroke: root.settings-open ? Look.accent : Look.text;
+                stroke-width: 1.6px;
+                fill: transparent;
+                animate stroke { duration: Look.quick; }
+            }
+        }
+    }
+}
