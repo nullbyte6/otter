@@ -1,5 +1,7 @@
 //! Grid of cells that the output of the shell draws on.
 
+use std::time::Duration;
+
 use unicode_width::UnicodeWidthChar;
 
 use crate::block::Block;
@@ -31,6 +33,7 @@ pub struct Snapshot {
     pub cursor_visible: bool,
     pub cursor_shape: CursorShape,
     pub failed_rows: Vec<usize>,
+    pub durations: Vec<(usize, Duration)>,
 }
 
 /// Position and style of what is written next.

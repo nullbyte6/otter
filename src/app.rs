@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use arboard::Clipboard;
 use otter_core::{CursorShape, Launch, Position, Session, Snapshot};
@@ -20,7 +21,7 @@ use crate::search::Search;
 use crate::selection::Selection;
 use crate::settings::{Fonts, Settings};
 use crate::tabs::{self, Tab};
-use crate::{AppWindow, Setting, TabInfo};
+use crate::{AppWindow, DurationLabel, Setting, TabInfo};
 
 /// Lines that one step of the mouse wheel moves.
 const WHEEL_LINES: isize = 3;
@@ -292,6 +293,7 @@ impl Terminal {
         }
         show_cursor(window, &snapshot, self.renderer.cell());
         show_failures(window, &snapshot, self.renderer.cell());
+        show_durations(window, &snapshot, self.renderer.cell());
     }
 
     /// Runs a shortcut of the terminal.
@@ -540,6 +542,29 @@ pub fn request_refresh(window: &Weak<AppWindow>, pending: &AtomicBool) {
 fn write_clipboard(text: String) -> Result<(), Box<dyn Error>> {
     Clipboard::new()?.set_text(text)?;
     Ok(())
+}
+
+/// A duration as the terminal and the history write it.
+pub fn describe_duration(duration: Duration) -> String {
+    let seconds: u64 = duration.as_secs();
+    match seconds {
+        0..60 => format!("{:.1} s", duration.as_secs_f32()),
+        60..3600 => format!("{} min {} s", seconds / 60, seconds % 60),
+        _ => format!("{} h {} min", seconds / 3600, seconds % 3600 / 60),
+    }
+}
+
+/// Writes how long the commands took at the end of their prompts.
+fn show_durations(window: &AppWindow, snapshot: &Snapshot, cell: CellSize) {
+    let labels: Vec<DurationLabel> = snapshot
+        .durations
+        .iter()
+        .map(|(row, duration): &(usize, Duration)| DurationLabel {
+            top: *row as f32 * cell.height,
+            text: describe_duration(*duration).into(),
+        })
+        .collect();
+    window.set_durations(ModelRc::new(VecModel::from(labels)));
 }
 
 /// Marks the rows of the commands that failed, beside the terminal.

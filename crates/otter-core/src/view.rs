@@ -30,6 +30,12 @@ impl Screen {
             failed_rows: (0..self.rows)
                 .filter(|row: &usize| self.has_failed(self.history.first_number() + first + row))
                 .collect(),
+            durations: (0..self.rows)
+                .filter_map(|row: usize| {
+                    let line: usize = self.history.first_number() + first + row;
+                    Some((row, self.shown_duration(line)?))
+                })
+                .collect(),
         }
     }
 

@@ -10,6 +10,12 @@ import { PasteWarning } from "paste.slint";
 
 export { Look, Setting, SettingsView, UpdateStage, Updates }
 
+/// How long a command took, written at the height of its prompt.
+export struct DurationLabel {
+    top: length,
+    text: string,
+}
+
 /// What the tab bar shows of a tab.
 export struct TabInfo {
     id: int,
@@ -120,6 +126,7 @@ export component AppWindow inherits Window {
     in property <int> paste-lines;
     in property <[length]> failed-rows;
     in property <length> row-height;
+    in property <[DurationLabel]> durations;
 
     callback paste-answered(accepted: bool);
     callback search-edited(query: string);
@@ -335,6 +342,15 @@ export component AppWindow inherits Window {
             width: 3px;
             height: root.row-height;
             background: #e5534b;
+        }
+
+        for duration in root.durations: Label {
+            x: parent.width - root.margin - self.width - 4px;
+            y: root.margin + duration.top;
+            height: root.row-height;
+            text: duration.text;
+            color: Look.muted;
+            font-size: Look.text-size - 2px;
         }
 
         mouse := TouchArea {

@@ -1,7 +1,16 @@
 //! Commands of the history, each with its prompt and output, as the shell marks them.
 
+use std::time::{Duration, Instant};
+
+use crate::cell::Cell;
 use crate::screen::Screen;
 use crate::view::Position;
+
+/// Columns at the right of a prompt that must be empty to write its duration there.
+const DURATION_COLUMNS: usize = 12;
+
+/// Shortest command whose duration is worth showing.
+const SHOWN_DURATION: Duration = Duration::from_secs(1);
 
 /// A command and where it is, by the numbers of its lines.
 ///
@@ -12,6 +21,8 @@ pub(crate) struct Block {
     output: Option<usize>,
     end: Option<usize>,
     failed: bool,
+    started: Option<Instant>,
+    duration: Option<Duration>,
 }
 
 impl Screen {
@@ -33,11 +44,14 @@ impl Screen {
                     output: None,
                     end: None,
                     failed: false,
+                    started: None,
+                    duration: None,
                 });
             }
             b"C" => {
                 if let Some(block) = self.blocks.last_mut() {
                     block.output = Some(line);
+                    block.started = Some(Instant::now());
                 }
             }
             b"D" => {
@@ -47,6 +61,7 @@ impl Screen {
                     && block.end.is_none()
                 {
                     block.end = Some(after);
+                    block.duration = block.started.map(|started: Instant| started.elapsed());
                     block.failed = result.is_some_and(|code: &[u8]| code != b"0");
                 }
             }
@@ -106,6 +121,23 @@ impl Screen {
                     .end
                     .is_some_and(|end: usize| (block.prompt..end).contains(&line))
         })
+    }
+
+    /// The duration of the command whose prompt is on a line, when it was long and there
+    /// is room to write it.
+    pub(crate) fn shown_duration(&self, line: usize) -> Option<Duration> {
+        let duration: Duration = self
+            .blocks
+            .iter()
+            .find(|block: &&Block| block.prompt == line)?
+            .duration
+            .filter(|duration: &Duration| *duration >= SHOWN_DURATION)?;
+        let cells: &Vec<Cell> = self.line(line.checked_sub(self.history.first_number())?)?;
+        let free: bool = cells
+            .iter()
+            .skip(cells.len().saturating_sub(DURATION_COLUMNS))
+            .all(|cell: &Cell| cell.character == ' ');
+        free.then_some(duration)
     }
 
     /// Number of the line of the cursor.
