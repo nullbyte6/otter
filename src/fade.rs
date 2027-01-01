@@ -1,7 +1,11 @@
-//! The colors of the window and of the terminal, which fade from one theme to another.
+//! The colors of the window, of its title bar and of the terminal, which fade from one theme
+//! to another.
 
 use std::time::{Duration, Instant};
 
+use slint::winit_030::WinitWindowAccessor;
+use slint::winit_030::winit::platform::windows::{Color as TitleColor, WindowExtWindows};
+use slint::winit_030::winit::window::Window as WinitWindow;
 use slint::{Color, ComponentHandle};
 
 use crate::colors::{Rgb, Scheme, blend};
@@ -50,6 +54,7 @@ pub struct Fade {
     from: Option<Colors>,
     to: Option<Colors>,
     started: Option<Instant>,
+    titled: Option<Chrome>,
 }
 
 impl Fade {
@@ -78,7 +83,25 @@ impl Fade {
         look.set_text(color(colors.chrome.text));
         look.set_muted(color(colors.chrome.muted));
         window.set_cursor_color(color(colors.scheme.cursor));
+        self.title(window, colors.chrome);
         colors.scheme
+    }
+
+    /// Gives the title bar the color of the toolbar and the text over it, once the window
+    /// exists.
+    fn title(&mut self, window: &AppWindow, chrome: Chrome) {
+        if self.titled == Some(chrome) {
+            return;
+        }
+        let shown: Option<()> = window.window().with_winit_window(|native: &WinitWindow| {
+            let [red, green, blue]: Rgb = chrome.bar;
+            native.set_title_background_color(Some(TitleColor::from_rgb(red, green, blue)));
+            let [red, green, blue]: Rgb = chrome.text;
+            native.set_title_text_color(TitleColor::from_rgb(red, green, blue));
+        });
+        if shown.is_some() {
+            self.titled = Some(chrome);
+        }
     }
 
     /// Whether the colors are still changing, so that more frames are needed.

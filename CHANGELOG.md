@@ -44,6 +44,7 @@
   until the mouse was used.
 - Add the Catppuccin Latte, Frappe and Macchiato, Everforest, Gruvbox Light, Kanagawa,
   Monokai, One Dark, Rose Pine, Rose Pine Dawn and Tokyo Night Storm color themes.
+- Update the title bar to take the colors of the theme.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.
