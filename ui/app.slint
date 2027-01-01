@@ -8,6 +8,7 @@ import { Setting, SettingsPanel, SettingsView } from "settings.slint";
 import { UpdateStage, Updates } from "updates.slint";
 import { SearchBar } from "search.slint";
 import { PasteWarning } from "paste.slint";
+import { ShellList } from "shells.slint";
 import { HistoryEntry, HistoryPanel } from "history.slint";
 
 export { HistoryEntry, Look, Setting, SettingsView, UpdateStage, Updates, TabInfo }
@@ -54,6 +55,7 @@ export component AppWindow inherits Window {
     property <length> margin: root.settings.padding * 1px;
 
     in-out property <bool> settings-open;
+    in-out property <bool> shells-open;
     in-out property <bool> search-open;
     in property <string> search-count;
     in-out property <bool> paste-open;
@@ -120,12 +122,26 @@ export component AppWindow inherits Window {
 
     property <bool> switching;
 
+    changed shells-open => {
+        if (root.shells-open) {
+            root.settings-open = false;
+            root.search-open = false;
+            root.history-open = false;
+            shells.take-keyboard();
+        } else if (!root.settings-open && !root.search-open && !root.history-open
+                && !root.paste-open) {
+            keyboard.focus();
+        }
+    }
+
     changed settings-open => {
         if (root.settings-open) {
+            root.shells-open = false;
             root.search-open = false;
             root.history-open = false;
             settings.take-keyboard();
-        } else if (!root.search-open && !root.history-open && !root.paste-open) {
+        } else if (!root.search-open && !root.history-open && !root.paste-open
+                && !root.shells-open) {
             keyboard.focus();
         }
     }
@@ -134,7 +150,7 @@ export component AppWindow inherits Window {
         if (root.search-open) {
             root.settings-open = false;
             search.take-keyboard();
-        } else if (!root.settings-open) {
+        } else if (!root.settings-open && !root.shells-open) {
             keyboard.focus();
             root.refresh();
         }
@@ -187,7 +203,7 @@ export component AppWindow inherits Window {
         tab-closed(id) => { root.tab-closed(id); }
         tab-gone(id) => { root.tab-gone(id); }
         tab-opened => { root.tab-opened(); }
-        profile-chosen(index) => { root.profile-chosen(index); }
+        shells-toggled => { root.shells-open = !root.shells-open; }
         settings-toggled => { root.settings-open = !root.settings-open; }
         dragged(item, center, width, widths) => { root.toolbar-dragged(item, center, width, widths); }
     }
@@ -264,6 +280,7 @@ export component AppWindow inherits Window {
             pointer-event(event) => {
                 if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
                     root.settings-open = false;
+                    root.shells-open = false;
                     keyboard.focus();
                     root.pressed(self.mouse-x - root.margin, self.mouse-y - root.margin);
                 } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
@@ -343,6 +360,20 @@ export component AppWindow inherits Window {
             animate x { duration: Look.calm; easing: ease-out; }
             changed(setting, value) => { root.setting-changed(setting, value); }
         }
+    }
+
+    shells := ShellList {
+        x: clamp(bar.shells-x, 8px, root.width - self.width - 8px);
+        y: bar.height + (root.shells-open ? 4px : -8px);
+        opacity: root.shells-open ? 1 : 0;
+        visible: self.opacity > 0;
+        profiles: root.profiles;
+        animate y, opacity { duration: Look.calm; easing: ease-out; }
+        chosen(index) => {
+            root.shells-open = false;
+            root.profile-chosen(index);
+        }
+        closed => { root.shells-open = false; }
     }
 
     keyboard := FocusScope {

@@ -1,0 +1,65 @@
+//! The list of the shells that a new tab can run, picked with the arrows or the mouse.
+
+import { Look } from "look.slint";
+import { OptionRow } from "controls.slint";
+
+/// The list of shells. While it has the keyboard, the arrows move over it, Enter opens
+/// the shell and Escape closes it.
+export component ShellList inherits Rectangle {
+    in property <[string]> profiles;
+
+    property <int> highlighted;
+
+    callback chosen(index: int);
+    callback closed();
+
+    /// Puts the keyboard on the first shell.
+    public function take-keyboard() {
+        root.highlighted = 0;
+        keys.focus();
+    }
+
+    /// Moves the highlight some places, going around the ends.
+    function step(places: int) {
+        root.highlighted = mod(root.highlighted + places + root.profiles.length,
+            root.profiles.length);
+    }
+
+    width: 200px * Look.scale;
+    height: root.profiles.length * (34px * Look.scale + 2px) + 8px;
+    border-radius: 10px * Look.roundness;
+    border-width: 1px;
+    border-color: Look.outline;
+    background: Look.bar;
+
+    TouchArea { }
+
+    keys := FocusScope {
+        width: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.step(-1);
+            } else if (event.text == Key.DownArrow) {
+                root.step(1);
+            } else if (event.text == Key.Return || event.text == " ") {
+                root.chosen(root.highlighted);
+            } else if (event.text == Key.Escape
+                    || (event.modifiers.control && event.modifiers.shift
+                        && (event.text == "p" || event.text == "P"))) {
+                root.closed();
+            }
+            accept
+        }
+    }
+
+    VerticalLayout {
+        padding: 4px;
+        spacing: 2px;
+
+        for profile[index] in root.profiles: OptionRow {
+            label: profile;
+            selected: index == root.highlighted;
+            clicked => { root.chosen(index); }
+        }
+    }
+}

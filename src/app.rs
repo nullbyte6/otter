@@ -373,6 +373,7 @@ impl Terminal {
             Command::History => self.open_history(),
             Command::Links => self.show_link_letters(),
             Command::Settings => self.toggle_settings(),
+            Command::Shells => self.open_shells(),
             Command::ZoomIn => self.zoom(self.settings.terminal_size + 1),
             Command::ZoomOut => self.zoom(self.settings.terminal_size - 1),
             Command::ZoomReset => self.zoom(DEFAULT_TERMINAL_SIZE),
@@ -383,6 +384,15 @@ impl Terminal {
     fn toggle_settings(&self) {
         if let Some(window) = self.window.upgrade() {
             window.set_settings_open(!window.get_settings_open());
+        }
+    }
+
+    /// Opens the list of shells, which takes the keyboard, when there is more than one.
+    fn open_shells(&self) {
+        if self.profiles.len() > 1
+            && let Some(window) = self.window.upgrade()
+        {
+            window.set_shells_open(true);
         }
     }
 

@@ -1,7 +1,7 @@
 //! The toolbar: the tabs and its buttons, which can be dragged around while arranging.
 
 import { Look } from "look.slint";
-import { FlatButton, Label, OptionRow } from "controls.slint";
+import { FlatButton, Label } from "controls.slint";
 
 /// What the tab bar shows of a tab.
 export struct TabInfo {
@@ -160,9 +160,11 @@ export component Toolbar inherits Rectangle {
     callback tab-closed(id: int);
     callback tab-gone(id: int);
     callback tab-opened();
-    callback profile-chosen(index: int);
+    callback shells-toggled();
     callback settings-toggled();
     callback dragged(item: int, center: length, width: length, widths: [length]);
+
+    out property <length> shells-x: root.place(root.slots[2]);
 
     /// The width that a piece takes before the one at a slot on its side.
     pure function before(piece: int, slot: int) -> length {
@@ -259,7 +261,7 @@ export component Toolbar inherits Rectangle {
         }
     }
 
-    shells := Movable {
+    Movable {
         home: root.place(root.slots[2]);
         room: root.width;
         width: root.widths[2];
@@ -269,12 +271,12 @@ export component Toolbar inherits Rectangle {
         sway: 7deg;
         dragged(center) => { root.drag(2, center); }
 
-        arrow := FlatButton {
+        FlatButton {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: 20px * Look.scale;
             height: 28px * Look.scale;
-            clicked => { menu.show(); }
+            clicked => { root.shells-toggled(); }
             Path {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
@@ -286,30 +288,6 @@ export component Toolbar inherits Rectangle {
                 stroke: Look.text;
                 stroke-width: 1.6px;
                 fill: transparent;
-            }
-
-            menu := PopupWindow {
-                x: min(0px, root.width - shells.x - self.width - 4px);
-                y: arrow.height + 4px;
-                width: 200px * Look.scale;
-                height: root.profiles.length * (34px * Look.scale + 2px) + 8px;
-
-                Rectangle {
-                    border-radius: 10px * Look.roundness;
-                    border-width: 1px;
-                    border-color: Look.outline;
-                    background: Look.bar;
-
-                    VerticalLayout {
-                        padding: 4px;
-                        spacing: 2px;
-
-                        for profile[index] in root.profiles: OptionRow {
-                            label: profile;
-                            clicked => { root.profile-chosen(index); }
-                        }
-                    }
-                }
             }
         }
     }

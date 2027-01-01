@@ -29,6 +29,7 @@
 - Add the changing of the code size with Ctrl and +, - or 0.
 - Add the opening of links from the keyboard: Ctrl+Shift+L puts a letter on each one.
 - Add opening the settings with Ctrl+I and moving through them with the arrows.
+- Add opening the list of shells with Ctrl+Shift+P and picking one with the arrows.
 - Add the icon of Otter, in color and in a single color.
 - Add tabs, each with its own shell.
 - Fix the icons of the prompt by using a Nerd Font when one is installed.
