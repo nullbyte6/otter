@@ -158,6 +158,11 @@ impl Session {
         lock(&self.screen).toggle_secret(position)
     }
 
+    /// Whether a full screen program, such as an editor, is running.
+    pub fn is_full_screen(&self) -> bool {
+        lock(&self.screen).is_alternate()
+    }
+
     /// Title that the running program gave, empty when it gave none.
     pub fn title(&self) -> String {
         lock(&self.screen).title.clone()

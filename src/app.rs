@@ -165,7 +165,11 @@ impl Terminal {
             self.choose_link(text);
             return;
         }
-        match keyboard::command(text, modifiers, self.marked().is_some()) {
+        let full_screen: bool = self
+            .tabs
+            .get(self.active)
+            .is_some_and(|tab: &Tab| tab.session.is_full_screen());
+        match keyboard::command(text, modifiers, self.marked().is_some(), full_screen) {
             Some(command) => self.run(command),
             None => self.type_key(text, modifiers),
         }

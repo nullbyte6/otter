@@ -44,18 +44,28 @@ pub enum Command {
 /// Command of a key press, if it is a shortcut of the terminal.
 ///
 /// Control with C copies only while there is a selection, so that it can still interrupt.
-pub fn command(text: &str, modifiers: Modifiers, has_selection: bool) -> Option<Command> {
+/// A full screen program keeps Control with T and with W, which Otter then takes only with
+/// Shift. A modifier pressed on its own is never a shortcut.
+pub fn command(
+    text: &str,
+    modifiers: Modifiers,
+    has_selection: bool,
+    full_screen: bool,
+) -> Option<Command> {
     let character: char = text.chars().next()?.to_ascii_lowercase();
+    if is_modifier(character) {
+        return None;
+    }
     let is = |key: Key| char::from(key) == character;
     let control: bool = modifiers.control && !modifiers.alt;
     match character {
-        't' | '\u{14}' if control && modifiers.shift => Some(Command::NewTab),
-        'w' | '\u{17}' if control && modifiers.shift => Some(Command::CloseTab),
+        't' if control && (modifiers.shift || !full_screen) => Some(Command::NewTab),
+        'w' if control && (modifiers.shift || !full_screen) => Some(Command::CloseTab),
         'f' | '\u{6}' if control && modifiers.shift => Some(Command::Search),
         'o' | '\u{f}' if control && modifiers.shift => Some(Command::CopyOutput),
         'h' | '\u{8}' if control && modifiers.shift => Some(Command::History),
         'l' | '\u{c}' if control && modifiers.shift => Some(Command::Links),
-        'p' | '\u{10}' if control && modifiers.shift => Some(Command::Shells),
+        'p' if control && modifiers.shift => Some(Command::Shells),
         'i' if control && !modifiers.shift => Some(Command::Settings),
         '+' | '=' if control => Some(Command::ZoomIn),
         '-' | '_' | '\u{1f}' if control => Some(Command::ZoomOut),
@@ -67,7 +77,7 @@ pub fn command(text: &str, modifiers: Modifiers, has_selection: bool) -> Option<
         }
         _ if control && is(Key::Tab) => Some(Command::NextTab),
         'c' | '\u{3}' if control && (modifiers.shift || has_selection) => Some(Command::Copy),
-        'v' | '\u{16}' if control => Some(Command::Paste),
+        'v' if control => Some(Command::Paste),
         _ if modifiers.shift && is(Key::Insert) => Some(Command::Paste),
         _ if modifiers.shift && is(Key::PageUp) => Some(Command::PageUp),
         _ if modifiers.shift && is(Key::PageDown) => Some(Command::PageDown),
