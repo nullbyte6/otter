@@ -7,14 +7,14 @@ import { Label } from "controls.slint";
 import { TabInfo, Toolbar } from "toolbar.slint";
 import { Setting, SettingsPanel, SettingsView } from "settings.slint";
 import { UpdateStage, Updates } from "updates.slint";
-import { Integration } from "integration.slint";
+import { GlobalShortcut, Integration } from "integration.slint";
 import { SearchBar } from "search.slint";
 import { PasteWarning } from "paste.slint";
 import { ShellList } from "shells.slint";
 import { CommandPalette, PaletteEntry } from "palette.slint";
 import { HistoryEntry, HistoryPanel } from "history.slint";
 
-export { PaletteEntry, HistoryEntry, Look, Setting, SettingsView, UpdateStage, Updates, Integration, TabInfo }
+export { PaletteEntry, HistoryEntry, Look, Setting, SettingsView, UpdateStage, Updates, Integration, GlobalShortcut, TabInfo }
 
 /// How long a command took, written at the height of its prompt.
 export struct DurationLabel {
@@ -167,6 +167,7 @@ export component AppWindow inherits Window {
     }
 
     changed settings-open => {
+        GlobalShortcut.stop-recording();
         if (root.settings-open) {
             root.shells-open = false;
             root.search-open = false;

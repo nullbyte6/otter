@@ -11,3 +11,14 @@ export global Integration {
     callback restore-default();
     callback toggle-context-menu();
 }
+
+/// The global shortcut that brings Otter to the front. While `recording`, the next keys
+/// pressed become the new one.
+export global GlobalShortcut {
+    in property <string> name;
+    in property <bool> recording;
+
+    callback toggle-recording();
+    callback stop-recording();
+    callback chosen(windows: bool, control: bool, alt: bool, shift: bool, key: int);
+}

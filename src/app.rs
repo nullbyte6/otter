@@ -16,6 +16,7 @@ use crate::arguments::Options;
 use crate::colors::{Rgb, Scheme};
 use crate::fade::{Colors, Fade};
 use crate::history::{self, History};
+use crate::hotkey::{self, Shortcut};
 use crate::keyboard::{self, BlockAction, Command, Modifiers};
 use crate::layout::CellSize;
 use crate::links::{self, Link};
@@ -440,6 +441,13 @@ impl Terminal {
             .change(setting, value, &self.fonts, &self.profiles);
         self.keep_settings(window);
         self.apply_font();
+    }
+
+    /// Takes another global shortcut, watches for it and saves it.
+    pub fn set_global_shortcut(&mut self, window: &AppWindow, shortcut: Shortcut) {
+        self.settings.global_shortcut = shortcut;
+        hotkey::use_shortcut(shortcut);
+        self.keep_settings(window);
     }
 
     /// Changes the folder where a shell starts, or forgets it when there is none.

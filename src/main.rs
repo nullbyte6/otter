@@ -41,6 +41,7 @@ use std::time::Duration;
 
 use app::{FirstTab, Terminal, request_refresh};
 use arguments::{Options, Request};
+use hotkey::Shortcut;
 use keyboard::Modifiers;
 use renderer::Renderer;
 use slint::wgpu_30::{WGPUConfiguration, wgpu};
@@ -304,6 +305,25 @@ fn connect_settings(window: &AppWindow, terminal: &Shared) {
             terminal.change_setting(&window, setting, value);
         });
     });
+    let weak: Weak<AppWindow> = window.as_weak();
+    let shared: Shared = Rc::clone(terminal);
+    window.global::<GlobalShortcut>().on_chosen(
+        move |windows: bool, control: bool, alt: bool, shift: bool, key: i32| {
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            let shortcut: Shortcut = Shortcut {
+                windows,
+                control,
+                alt,
+                shift,
+                key: key as u16,
+            };
+            act(&weak, &shared, |terminal: &mut Terminal| {
+                terminal.set_global_shortcut(&window, shortcut);
+            });
+        },
+    );
     let weak: Weak<AppWindow> = window.as_weak();
     let shared: Shared = Rc::clone(terminal);
     window.on_scroll_step(move || act(&weak, &shared, Terminal::scroll_step));

@@ -3,7 +3,7 @@
 import { Look } from "look.slint";
 import { ColorPicker } from "color_picker.slint";
 import { UpdateStage, Updates } from "updates.slint";
-import { Integration } from "integration.slint";
+import { GlobalShortcut, Integration } from "integration.slint";
 import { Caption, ChoiceButton, FlatButton, Label, LabeledSlider, NamedDropdown, OptionRow, Swatch, Toggle } from "controls.slint";
 
 /// What the panel can change.
@@ -97,8 +97,8 @@ export component SettingsPanel inherits Rectangle {
     callback closed();
 
     property <int> current;
-    /// Place of the keyboard among the settings below the three buttons of Windows.
-    property <int> place: root.current - 3;
+    /// Place of the keyboard among the settings below the shortcut and the buttons of Windows.
+    property <int> place: root.current - 4;
 
     /// Puts the keyboard on the first setting.
     public function take-keyboard() {
@@ -120,15 +120,17 @@ export component SettingsPanel inherits Rectangle {
     /// The first setting of the next section, or of the previous one when going back.
     pure function section(places: int) -> int {
         if (places > 0) {
-            return root.current < 3 ? 3 : root.current < 9 ? 9 : root.current < 14 ? 14
-                : root.current < 15 + root.profiles.length ? 15 + root.profiles.length
-                : root.current < 17 + root.profiles.length ? 17 + root.profiles.length
-                : 18 + root.profiles.length;
+            return root.current < 1 ? 1 : root.current < 4 ? 4 : root.current < 10 ? 10
+                : root.current < 15 ? 15
+                : root.current < 16 + root.profiles.length ? 16 + root.profiles.length
+                : root.current < 18 + root.profiles.length ? 18 + root.profiles.length
+                : 19 + root.profiles.length;
         }
-        return root.current > 18 + root.profiles.length ? 18 + root.profiles.length
-            : root.current > 17 + root.profiles.length ? 17 + root.profiles.length
-            : root.current > 15 + root.profiles.length ? 15 + root.profiles.length
-            : root.current > 14 ? 14 : root.current > 9 ? 9 : root.current > 3 ? 3 : 0;
+        return root.current > 19 + root.profiles.length ? 19 + root.profiles.length
+            : root.current > 18 + root.profiles.length ? 18 + root.profiles.length
+            : root.current > 16 + root.profiles.length ? 16 + root.profiles.length
+            : root.current > 15 ? 15 : root.current > 10 ? 10 : root.current > 4 ? 4
+            : root.current > 1 ? 1 : 0;
     }
 
     /// A value moved some places and kept between its limits.
@@ -180,10 +182,12 @@ export component SettingsPanel inherits Rectangle {
     /// Does what a click on the setting under the keyboard would do.
     function activate() {
         if (root.current == 0) {
-            Integration.make-default();
+            GlobalShortcut.toggle-recording();
         } else if (root.current == 1) {
-            Integration.restore-default();
+            Integration.make-default();
         } else if (root.current == 2) {
+            Integration.restore-default();
+        } else if (root.current == 3) {
             Integration.toggle-context-menu();
         } else if (root.place == 4) {
             root.changed(Setting.accent, -1);
@@ -217,10 +221,10 @@ export component SettingsPanel inherits Rectangle {
             if (event.text == Key.Escape) {
                 root.closed();
             } else if (event.text == Key.UpArrow || event.text == Key.Backtab) {
-                root.current = mod(root.current + 18 + root.profiles.length,
-                    19 + root.profiles.length);
+                root.current = mod(root.current + 19 + root.profiles.length,
+                    20 + root.profiles.length);
             } else if (event.text == Key.DownArrow || event.text == Key.Tab) {
-                root.current = mod(root.current + 1, 19 + root.profiles.length);
+                root.current = mod(root.current + 1, 20 + root.profiles.length);
             } else if (event.text == Key.PageUp) {
                 root.current = root.section(-1);
             } else if (event.text == Key.PageDown) {
@@ -228,7 +232,7 @@ export component SettingsPanel inherits Rectangle {
             } else if (event.text == Key.Home) {
                 root.current = 0;
             } else if (event.text == Key.End) {
-                root.current = 18 + root.profiles.length;
+                root.current = 19 + root.profiles.length;
             } else if (event.text == Key.LeftArrow) {
                 root.change(-1);
             } else if (event.text == Key.RightArrow) {
@@ -268,6 +272,21 @@ export component SettingsPanel inherits Rectangle {
             spacing: 4px;
 
             Caption {
+                text: @tr("Global shortcut");
+            }
+
+            Row {
+                focused: root.current == 0;
+                revealed(top, height) => { root.reveal(top, height); }
+
+                OptionRow {
+                    label: GlobalShortcut.recording ? @tr("Press the new shortcut, or Esc") : @tr("Open Otter: {}", GlobalShortcut.name);
+                    selected: GlobalShortcut.recording;
+                    clicked => { GlobalShortcut.toggle-recording(); }
+                }
+            }
+
+            Caption {
                 text: @tr("Windows");
             }
 
@@ -278,7 +297,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 0;
+                focused: root.current == 1;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 HorizontalLayout {
@@ -292,7 +311,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 1;
+                focused: root.current == 2;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 HorizontalLayout {
@@ -306,7 +325,7 @@ export component SettingsPanel inherits Rectangle {
             }
 
             Row {
-                focused: root.current == 2;
+                focused: root.current == 3;
                 revealed(top, height) => { root.reveal(top, height); }
 
                 HorizontalLayout {

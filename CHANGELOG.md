@@ -2,6 +2,8 @@
 
 ## v27.01 - 2027-01-01
 
+- Update the global shortcut, now `Win`+`Enter` instead of `Win`+`O`, and let it be changed
+  at the top of the settings.
 - Add the command line arguments `--cmd`, `--profile`, `--folder`, `--help` and `--version`.
 - Add `--safe`, which runs every tab inside the Pangolin sandbox, and `--net` to give it
   the network.

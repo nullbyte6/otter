@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Setting;
 use crate::arguments;
+use crate::hotkey::Shortcut;
 use crate::profiles::Profile;
 use crate::themes::AUTOMATIC;
 
@@ -67,6 +68,7 @@ pub struct Settings {
     pub animations: bool,
     pub save_history: bool,
     pub hide_secrets: bool,
+    pub global_shortcut: Shortcut,
     pub default_profile: String,
     pub start_folders: BTreeMap<String, PathBuf>,
 }
@@ -89,6 +91,7 @@ impl Default for Settings {
             animations: true,
             save_history: true,
             hide_secrets: true,
+            global_shortcut: Shortcut::default(),
             default_profile: String::new(),
             start_folders: BTreeMap::new(),
         }

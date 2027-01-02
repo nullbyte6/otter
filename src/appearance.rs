@@ -7,7 +7,7 @@ use crate::fade::{Chrome, Colors, Fade};
 use crate::profiles::Profile;
 use crate::settings::{ACCENTS, Fonts, Settings};
 use crate::themes::{self, Theme};
-use crate::{AppWindow, Look, SettingsView};
+use crate::{AppWindow, GlobalShortcut, Look, SettingsView};
 
 /// Gives the window the saved colors and shapes before the rest of Otter loads.
 pub fn preview(window: &AppWindow) {
@@ -51,6 +51,9 @@ pub fn show(window: &AppWindow, settings: &Settings, fonts: &Fonts, profiles: &[
                 .unwrap_or_default()
         })
         .collect();
+    window
+        .global::<GlobalShortcut>()
+        .set_name(settings.global_shortcut.name().into());
     window.set_profiles(names(&shells));
     window.set_start_folders(names(&folders));
     window.set_interface_fonts(names(&fonts.interface));
