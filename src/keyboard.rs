@@ -40,6 +40,9 @@ pub enum Command {
     ZoomIn,
     ZoomOut,
     ZoomReset,
+    MakeDefaultTerminal,
+    RestoreDefaultTerminal,
+    ToggleContextMenu,
 }
 
 /// What a key asks while a command is selected.

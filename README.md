@@ -34,7 +34,10 @@ distributions.
 - **Safe pasting:** a text that would run several lines is shown before it is pasted.
 - **Keyboard first:** a command palette, letters that open links, and settings you move through
   with the arrows.
-- **Color themes:** 18 included, such as Catppuccin, Nord or Tokyo Night, and your own,
+- **Part of Windows:** the settings and the command palette make Otter the default terminal,
+  restore the one it replaced, and add **Open in Otter** to the menu of folders (under *Show
+  more options* in Windows 11).
+- **Color themes:** 22 included, such as Catppuccin, GitHub, Nord or Tokyo Night, and your own,
   fading from one to another.
 - **Make it yours:** five app themes, accent colors, fonts, roundness, padding, animations and a
   toolbar you rearrange by holding `Ctrl`.
@@ -90,6 +93,7 @@ Otter keeps everything in `%USERPROFILE%\.otter`:
 | `history.jsonl` | The commands you ran and their output |
 | `fonts\` | Your own fonts, offered in the settings |
 | `themes\` | Your own color themes, as JSON schemes of Windows Terminal, read on start |
+| `previous_terminal.json` | The default terminal that Otter replaced |
 
 > [!IMPORTANT]
 > The history is not encrypted. Secrets of known shapes are masked before they are written, but
@@ -107,7 +111,7 @@ cargo build --release
 The executable is `target\release\otter.exe`. The terminal itself, without any interface, is the
 library in `crates/otter-core`.
 
-The executable carries `conpty.dll` and `OpenConsole.exe` of
+The executable carries `conpty.dll`, `OpenConsole.exe` and `OpenConsoleProxy.dll` of
 [Windows Terminal](https://github.com/microsoft/terminal), under the
 [MIT license](crates/otter-core/conpty/LICENSE).
 

@@ -2,32 +2,40 @@
 //! one that comes with Windows.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Version of the carried files, which names the folder where they are written.
-#[cfg(target_arch = "x86_64")]
 const VERSION: &str = "1.25.261218001";
 
-/// The library, the program that hosts the consoles, which it looks for beside itself, and
-/// the license of both.
+/// The library, the program that hosts the consoles, which it looks for beside itself, the
+/// library that lets Windows hand consoles over to a terminal, and the license of all three.
 #[cfg(target_arch = "x86_64")]
-const FILES: [(&str, &[u8]); 3] = [
+const FILES: [(&str, &[u8]); 4] = [
     ("conpty.dll", include_bytes!("../conpty/conpty.dll")),
     (
         "OpenConsole.exe",
         include_bytes!("../conpty/OpenConsole.exe"),
     ),
+    (
+        "OpenConsoleProxy.dll",
+        include_bytes!("../conpty/OpenConsoleProxy.dll"),
+    ),
     ("LICENSE", include_bytes!("../conpty/LICENSE")),
 ];
+
+/// Where the carried files are written under a folder.
+pub fn carried_console_folder(folder: &Path) -> PathBuf {
+    folder.join(VERSION)
+}
 
 /// Writes the carried pseudoconsole under a folder and loads it, so that the sessions
 /// started afterwards use it. Without it they use the one of Windows.
 #[cfg(target_arch = "x86_64")]
 pub fn use_carried_console(folder: &Path) -> io::Result<()> {
-    let folder: std::path::PathBuf = folder.join(VERSION);
+    let folder: PathBuf = carried_console_folder(folder);
     std::fs::create_dir_all(&folder)?;
     for (name, content) in FILES {
-        let path: std::path::PathBuf = folder.join(name);
+        let path: PathBuf = folder.join(name);
         if std::fs::read(&path).ok().as_deref() != Some(content) {
             std::fs::write(&path, content)?;
         }

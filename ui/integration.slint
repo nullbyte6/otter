@@ -1,0 +1,13 @@
+//! What the settings know about the part of Otter in Windows.
+
+/// Whether Otter is the default terminal and is in the context menu of folders. `error`
+/// says why the last change failed, and is empty when it did not.
+export global Integration {
+    in property <bool> is-default;
+    in property <bool> in-context-menu;
+    in property <string> error;
+
+    callback make-default();
+    callback restore-default();
+    callback toggle-context-menu();
+}

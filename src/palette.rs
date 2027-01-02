@@ -9,7 +9,7 @@ use crate::settings::{ACCENTS, Fonts, Settings};
 use crate::{AppWindow, PaletteEntry, PaletteKind, Setting};
 
 /// Every command of the palette: its name, its shortcut and what it runs.
-const COMMANDS: [(&str, &str, Command); 19] = [
+const COMMANDS: [(&str, &str, Command); 22] = [
     ("New tab", "Ctrl+T", Command::NewTab),
     ("Close tab", "Ctrl+W", Command::CloseTab),
     ("Next tab", "Ctrl+Tab", Command::NextTab),
@@ -37,6 +37,21 @@ const COMMANDS: [(&str, &str, Command); 19] = [
     ("Zoom in", "Ctrl++", Command::ZoomIn),
     ("Zoom out", "Ctrl+-", Command::ZoomOut),
     ("Reset zoom", "Ctrl+0", Command::ZoomReset),
+    (
+        "Make Otter the default terminal",
+        "",
+        Command::MakeDefaultTerminal,
+    ),
+    (
+        "Restore the previous default terminal",
+        "",
+        Command::RestoreDefaultTerminal,
+    ),
+    (
+        "Add or remove \"Open in Otter\" in folders",
+        "",
+        Command::ToggleContextMenu,
+    ),
 ];
 
 /// Every setting of the palette, with its name.

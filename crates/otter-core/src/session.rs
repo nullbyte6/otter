@@ -1,5 +1,6 @@
-//! A shell running inside a Windows pseudoconsole.
+//! A shell running inside a Windows pseudoconsole, or a console handed over by Windows.
 
+use std::fs::File;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -11,6 +12,7 @@ use portable_pty::{
 use vte::Parser;
 
 use crate::block::Record;
+use crate::handoff::{self, Handoff};
 use crate::screen::{Screen, Snapshot};
 use crate::view::Position;
 
@@ -28,12 +30,22 @@ pub struct Launch {
     pub folder: Option<PathBuf>,
 }
 
+/// What the size of a session is told to, and what ends its programs.
+enum Console {
+    /// A pseudoconsole that the session created.
+    Own {
+        master: Box<dyn MasterPty + Send>,
+        killer: Box<dyn ChildKiller + Send + Sync>,
+    },
+    /// A handed over console, which ends its programs when its signal pipe closes.
+    Handed { signal: File },
+}
+
 /// A running shell and the screen that it draws.
 pub struct Session {
-    master: Box<dyn MasterPty + Send>,
+    console: Console,
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     screen: Arc<Mutex<Screen>>,
-    killer: Box<dyn ChildKiller + Send + Sync>,
 }
 
 impl Session {
@@ -59,24 +71,62 @@ impl Session {
         let mut child: Box<dyn Child + Send + Sync> = pair.slave.spawn_command(command)?;
         let killer: Box<dyn ChildKiller + Send + Sync> = child.clone_killer();
         let reader: Box<dyn Read + Send> = pair.master.try_clone_reader()?;
-        let writer: Arc<Mutex<Box<dyn Write + Send>>> =
-            Arc::new(Mutex::new(pair.master.take_writer()?));
-        let screen: Arc<Mutex<Screen>> = Arc::new(Mutex::new(Screen::new(columns, rows)));
-
-        let shared_screen: Arc<Mutex<Screen>> = Arc::clone(&screen);
-        let shared_writer: Arc<Mutex<Box<dyn Write + Send>>> = Arc::clone(&writer);
-        thread::spawn(move || read_output(reader, &shared_screen, &shared_writer, on_change));
+        let writer: Box<dyn Write + Send> = pair.master.take_writer()?;
+        let console: Console = Console::Own {
+            master: pair.master,
+            killer,
+        };
+        let session: Self = Self::connect(console, reader, writer, columns, rows, on_change);
         thread::spawn(move || {
             let _ = child.wait();
             on_exit();
         });
+        Ok(session)
+    }
 
-        Ok(Self {
-            master: pair.master,
+    /// Shows a console that Windows handed over, with the same callbacks as `start`.
+    pub fn adopt(
+        handoff: Handoff,
+        columns: usize,
+        rows: usize,
+        on_change: impl Fn() + Send + 'static,
+        on_exit: impl FnOnce() + Send + 'static,
+    ) -> Result<Self, Failure> {
+        let console: Console = Console::Handed {
+            signal: File::from(handoff.signal),
+        };
+        let reader: Box<dyn Read + Send> = Box::new(handoff.output);
+        let writer: Box<dyn Write + Send> = Box::new(handoff.input);
+        let session: Self = Self::connect(console, reader, writer, columns, rows, on_change);
+        lock(&session.screen).title = handoff.title;
+        session.resize(columns, rows)?;
+        let host: std::os::windows::io::OwnedHandle = handoff.host;
+        thread::spawn(move || {
+            handoff::wait(&host);
+            on_exit();
+        });
+        Ok(session)
+    }
+
+    /// Draws on a new screen what a console writes, on another thread.
+    fn connect(
+        console: Console,
+        reader: Box<dyn Read + Send>,
+        writer: Box<dyn Write + Send>,
+        columns: usize,
+        rows: usize,
+        on_change: impl Fn() + Send + 'static,
+    ) -> Self {
+        let writer: Arc<Mutex<Box<dyn Write + Send>>> = Arc::new(Mutex::new(writer));
+        let screen: Arc<Mutex<Screen>> = Arc::new(Mutex::new(Screen::new(columns, rows)));
+        let shared_screen: Arc<Mutex<Screen>> = Arc::clone(&screen);
+        let shared_writer: Arc<Mutex<Box<dyn Write + Send>>> = Arc::clone(&writer);
+        thread::spawn(move || read_output(reader, &shared_screen, &shared_writer, on_change));
+        Self {
+            console,
             writer,
             screen,
-            killer,
-        })
+        }
     }
 
     /// Sends typed input to the shell and returns the view to the present.
@@ -215,7 +265,11 @@ impl Session {
     /// Changes the size of the screen and tells the shell.
     pub fn resize(&self, columns: usize, rows: usize) -> Result<(), Failure> {
         lock(&self.screen).resize(columns, rows);
-        self.master.resize(pty_size(columns, rows))?;
+        let size: PtySize = pty_size(columns, rows);
+        match &self.console {
+            Console::Own { master, .. } => master.resize(size)?,
+            Console::Handed { signal } => handoff::resize(signal, size.cols, size.rows)?,
+        }
         Ok(())
     }
 
@@ -233,7 +287,9 @@ impl Session {
 impl Drop for Session {
     /// Ends the shell together with its session.
     fn drop(&mut self) {
-        let _ = self.killer.kill();
+        if let Console::Own { killer, .. } = &mut self.console {
+            let _ = killer.kill();
+        }
     }
 }
 

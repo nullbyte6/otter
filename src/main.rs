@@ -8,8 +8,10 @@ mod colors;
 mod fade;
 mod folder_picker;
 mod fonts;
+mod handoff;
 mod history;
 mod hotkey;
+mod integration;
 mod keyboard;
 mod layout;
 mod links;
@@ -34,7 +36,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
-use app::{Terminal, request_refresh};
+use app::{FirstTab, Terminal, request_refresh};
 use keyboard::Modifiers;
 use renderer::Renderer;
 use slint::wgpu_30::{WGPUConfiguration, wgpu};
@@ -53,6 +55,9 @@ type Shared = Rc<RefCell<Option<Terminal>>>;
 
 /// Opens the window and runs until the shell ends or the window closes.
 fn main() -> Result<(), Failure> {
+    let Some(first) = first_tab() else {
+        return Ok(());
+    };
     slint::BackendSelector::new()
         .require_wgpu_30(WGPUConfiguration::default())
         .select()?;
@@ -72,14 +77,53 @@ fn main() -> Result<(), Failure> {
     connect_palette(&window, &terminal);
     update::remove_replaced();
     update::connect(&window);
+    integration::connect(&window);
     hotkey::connect(&window);
     toolbar::connect(&window);
     appearance::preview(&window);
     connect_drawing(&window, &terminal, &pending);
-    start_on_setup(&window, &terminal, &pending)?;
+    start_on_setup(&window, &terminal, &pending, first)?;
 
     window.run()?;
     Ok(())
+}
+
+/// What the arguments ask the first tab to show: the console that Windows started Otter
+/// for, a folder or the default shell. Nothing when the awaited console never arrived.
+fn first_tab() -> Option<FirstTab> {
+    let mut arguments: std::env::ArgsOs = std::env::args_os();
+    arguments.next();
+    match arguments.next() {
+        Some(argument) if argument.eq_ignore_ascii_case("-Embedding") => {
+            enter_user_folder();
+            handoff::receive().map(FirstTab::Console)
+        }
+        Some(argument) if argument == "--folder" => {
+            let folder: Option<PathBuf> = arguments
+                .next()
+                .map(|path: std::ffi::OsString| menu_folder(path.as_ref()));
+            Some(folder.map_or(FirstTab::Shell, FirstTab::Folder))
+        }
+        _ => Some(FirstTab::Shell),
+    }
+}
+
+/// The folder named by the context menu. The closing backslash of a drive escapes the
+/// quote after it, which then arrives as part of the name.
+fn menu_folder(path: &std::path::Path) -> PathBuf {
+    match path.to_str().and_then(|text: &str| text.strip_suffix('"')) {
+        Some(drive) => PathBuf::from(format!("{drive}\\")),
+        None => path.to_path_buf(),
+    }
+}
+
+/// Leaves the folder of Windows, where COM starts programs, for the one of the user.
+fn enter_user_folder() {
+    if let Some(home) = dirs::home_dir()
+        && let Err(error) = std::env::set_current_dir(home)
+    {
+        eprintln!("Otter could not enter the user folder: {error}");
+    }
 }
 
 /// Loads the pseudoconsole that Otter carries, from its folder of the user.
@@ -401,10 +445,11 @@ fn start_on_setup(
     window: &AppWindow,
     terminal: &Shared,
     pending: &Arc<AtomicBool>,
+    first: FirstTab,
 ) -> Result<(), Failure> {
     let weak: Weak<AppWindow> = window.as_weak();
     let (sender, receiver): (Sender<Renderer>, Receiver<Renderer>) = mpsc::channel();
-    open_when_ready(window, terminal, pending, receiver);
+    open_when_ready(window, terminal, pending, receiver, first);
     window.window().set_rendering_notifier(
         move |state: RenderingState, api: &GraphicsAPI<'_>| {
             let (RenderingState::RenderingSetup, GraphicsAPI::WGPU30 { device, queue, .. }) =
@@ -440,15 +485,18 @@ fn open_when_ready(
     terminal: &Shared,
     pending: &Arc<AtomicBool>,
     receiver: Receiver<Renderer>,
+    first: FirstTab,
 ) {
     let weak: Weak<AppWindow> = window.as_weak();
     let terminal: Shared = Rc::clone(terminal);
     let pending: Arc<AtomicBool> = Arc::clone(pending);
+    let first: RefCell<Option<FirstTab>> = RefCell::new(Some(first));
     window.on_renderer_ready(move || {
         let Ok(renderer) = receiver.try_recv() else {
             return;
         };
-        match Terminal::new(renderer, weak.clone(), Arc::clone(&pending)) {
+        let first: FirstTab = first.take().unwrap_or(FirstTab::Shell);
+        match Terminal::new(renderer, weak.clone(), Arc::clone(&pending), first) {
             Ok(opened) => {
                 *terminal.borrow_mut() = Some(opened);
                 request_refresh(&weak, &pending);

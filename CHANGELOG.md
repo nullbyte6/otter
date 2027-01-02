@@ -2,6 +2,9 @@
 
 ## v27.01 - 2027-01-01
 
+- Add making Otter the default terminal of Windows, and restoring the previous one, from
+  the settings and the command palette.
+- Add "Open in Otter" to the context menu of folders, turned on in the same places.
 - Add Win+O, which brings Otter to the front from any window.
 - Add the ConPTY of Microsoft inside the executable, several times faster with long output.
 - Update the handling of output, which is now much faster and keeps the history in less

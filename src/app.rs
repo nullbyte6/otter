@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use arboard::Clipboard;
-use otter_core::{CursorShape, Launch, Position, Session, Snapshot};
+use otter_core::{CursorShape, Handoff, Launch, Position, Session, Snapshot};
 use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel, Weak};
 
 use crate::appearance;
@@ -26,7 +26,7 @@ use crate::selection::Selection;
 use crate::settings::{ACCENTS, Fonts, Settings};
 use crate::tabs::{self, Tab};
 use crate::themes::{self, AUTOMATIC, Theme};
-use crate::{AppWindow, DurationLabel, LinkLabel, Setting, TabInfo};
+use crate::{AppWindow, DurationLabel, Integration, LinkLabel, Setting, TabInfo};
 
 /// Lines that one step of the mouse wheel moves.
 const WHEEL_LINES: isize = 3;
@@ -42,6 +42,16 @@ const FRAME: Duration = Duration::from_millis(16);
 
 /// Columns and rows of the grid until the window is measured.
 const INITIAL_SIZE: (usize, usize) = (80, 24);
+
+/// What the first tab of the window shows.
+pub enum FirstTab {
+    /// The default shell.
+    Shell,
+    /// The default shell, started in a folder.
+    Folder(PathBuf),
+    /// A console that Windows handed over.
+    Console(Handoff),
+}
 
 /// What exists once the graphics device is ready.
 ///
@@ -78,6 +88,7 @@ impl Terminal {
         mut renderer: Renderer,
         window: Weak<AppWindow>,
         pending: Arc<AtomicBool>,
+        first: FirstTab,
     ) -> Result<Self, Box<dyn Error>> {
         let mut fonts: Fonts = renderer.load_fonts();
         let themes: Vec<Theme> = themes::load();
@@ -115,36 +126,69 @@ impl Terminal {
             line_numbers: Vec::new(),
         };
         terminal.apply_font();
-        terminal.open_tab()?;
+        match first {
+            FirstTab::Shell => terminal.open_tab()?,
+            FirstTab::Folder(folder) => {
+                terminal.open_shell(terminal.default_index(), Some(folder))?
+            }
+            FirstTab::Console(handoff) => terminal.adopt(handoff)?,
+        }
         Ok(terminal)
     }
 
     /// Starts the default shell in a new tab and shows it.
     pub fn open_tab(&mut self) -> Result<(), Box<dyn Error>> {
-        let index: usize = self.settings.profile(&self.profiles).unwrap_or(0);
-        self.open_profile(index)
+        self.open_profile(self.default_index())
+    }
+
+    /// Place of the default shell among the found ones.
+    fn default_index(&self) -> usize {
+        self.settings.profile(&self.profiles).unwrap_or(0)
     }
 
     /// Starts one of the found shells in a new tab and shows it.
     pub fn open_profile(&mut self, index: usize) -> Result<(), Box<dyn Error>> {
+        self.open_shell(index, None)
+    }
+
+    /// Starts a shell in a folder or, without one, in the folder of the settings.
+    fn open_shell(&mut self, index: usize, folder: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         let profile: &Profile = self.profiles.get(index).ok_or("there is no such shell")?;
         let launch: Launch = Launch {
             program: profile.program.clone(),
             arguments: profile.arguments.clone(),
-            folder: self.settings.start_folders.get(&profile.name).cloned(),
+            folder: folder.or_else(|| self.settings.start_folders.get(&profile.name).cloned()),
         };
         let name: String = profile.name.clone();
         let id: i32 = self.next_id;
         let session: Session = start_session(&launch, id, self.size, &self.window, &self.pending)?;
-        self.next_id += 1;
+        self.add_tab(name, session);
+        Ok(())
+    }
+
+    /// Shows in a new tab a console that Windows handed over.
+    fn adopt(&mut self, handoff: Handoff) -> Result<(), Box<dyn Error>> {
+        let session: Session = adopt_session(
+            handoff,
+            self.next_id,
+            self.size,
+            &self.window,
+            &self.pending,
+        )?;
+        self.add_tab("Console".to_string(), session);
+        Ok(())
+    }
+
+    /// Puts a session in a new tab and shows it.
+    fn add_tab(&mut self, profile: String, session: Session) {
         self.tabs.push(Tab {
-            id,
-            profile: name,
+            id: self.next_id,
+            profile,
             session,
             selection: None,
         });
+        self.next_id += 1;
         self.active = self.tabs.len() - 1;
-        Ok(())
     }
 
     /// Closes a tab, ending its shell. The window closes with the last one.
@@ -518,6 +562,25 @@ impl Terminal {
             Command::ZoomIn => self.zoom(self.settings.terminal_size + 1),
             Command::ZoomOut => self.zoom(self.settings.terminal_size - 1),
             Command::ZoomReset => self.zoom(DEFAULT_TERMINAL_SIZE),
+            Command::MakeDefaultTerminal => {
+                self.change_windows(|windows: Integration<'_>| windows.invoke_make_default())
+            }
+            Command::RestoreDefaultTerminal => {
+                self.change_windows(|windows: Integration<'_>| windows.invoke_restore_default());
+            }
+            Command::ToggleContextMenu => {
+                self.change_windows(|windows: Integration<'_>| {
+                    windows.invoke_toggle_context_menu()
+                });
+            }
+        }
+    }
+
+    /// Presses a button of the settings about Windows and opens them to show how it went.
+    fn change_windows(&self, press: impl FnOnce(Integration<'_>)) {
+        if let Some(window) = self.window.upgrade() {
+            press(window.global::<Integration>());
+            window.set_settings_open(true);
         }
     }
 
@@ -803,6 +866,31 @@ fn start_session(
     let pending: Arc<AtomicBool> = Arc::clone(pending);
     let session: Session = Session::start(
         launch,
+        columns,
+        rows,
+        move || request_refresh(&changed, &pending),
+        move || {
+            let _ =
+                exited.upgrade_in_event_loop(move |window: AppWindow| window.invoke_tab_closed(id));
+        },
+    )
+    .map_err(|error: Box<dyn Error + Send + Sync>| error.to_string())?;
+    Ok(session)
+}
+
+/// Shows the console of a tab with the callbacks of `start_session`.
+fn adopt_session(
+    handoff: Handoff,
+    id: i32,
+    (columns, rows): (usize, usize),
+    window: &Weak<AppWindow>,
+    pending: &Arc<AtomicBool>,
+) -> Result<Session, Box<dyn Error>> {
+    let changed: Weak<AppWindow> = window.clone();
+    let exited: Weak<AppWindow> = window.clone();
+    let pending: Arc<AtomicBool> = Arc::clone(pending);
+    let session: Session = Session::adopt(
+        handoff,
         columns,
         rows,
         move || request_refresh(&changed, &pending),
