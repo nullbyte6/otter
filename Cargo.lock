@@ -3562,6 +3562,8 @@ dependencies = [
  "slint",
  "slint-build",
  "ureq",
+ "windows",
+ "windows-core",
  "winreg 0.56.0",
  "winresource",
 ]

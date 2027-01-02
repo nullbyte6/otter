@@ -9,6 +9,7 @@ mod fade;
 mod folder_picker;
 mod fonts;
 mod history;
+mod hotkey;
 mod keyboard;
 mod layout;
 mod links;
@@ -71,6 +72,7 @@ fn main() -> Result<(), Failure> {
     connect_palette(&window, &terminal);
     update::remove_replaced();
     update::connect(&window);
+    hotkey::connect(&window);
     toolbar::connect(&window);
     appearance::preview(&window);
     connect_drawing(&window, &terminal, &pending);
