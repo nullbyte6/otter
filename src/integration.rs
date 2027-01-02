@@ -10,6 +10,7 @@ use slint::{ComponentHandle, Weak};
 use winreg::RegKey;
 use winreg::enums::HKEY_CURRENT_USER;
 
+use crate::background;
 use crate::handoff;
 use crate::{AppWindow, Integration};
 
@@ -62,6 +63,7 @@ struct Previous {
 /// executable or console registered is pointed to the current ones.
 pub fn connect(window: &AppWindow) {
     refresh_registration();
+    background::refresh();
     show(window, Ok(()));
     let integration: Integration<'_> = window.global::<Integration>();
     let weak: Weak<AppWindow> = window.as_weak();
@@ -70,6 +72,8 @@ pub fn connect(window: &AppWindow) {
     integration.on_restore_default(move || apply(&weak, restore_default));
     let weak: Weak<AppWindow> = window.as_weak();
     integration.on_toggle_context_menu(move || apply(&weak, toggle_context_menu));
+    let weak: Weak<AppWindow> = window.as_weak();
+    integration.on_toggle_background(move || apply(&weak, background::toggle));
 }
 
 /// Makes a change and shows how it went.
@@ -85,6 +89,7 @@ fn show(window: &AppWindow, outcome: io::Result<()>) {
     let integration: Integration<'_> = window.global::<Integration>();
     integration.set_is_default(is_default());
     integration.set_in_context_menu(is_in_context_menu());
+    integration.set_opens_when_closed(background::is_enabled());
     let error: String = outcome
         .err()
         .map(|error: io::Error| error.to_string())

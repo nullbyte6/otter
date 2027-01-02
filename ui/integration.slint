@@ -1,15 +1,17 @@
 //! What the settings know about the part of Otter in Windows.
 
-/// Whether Otter is the default terminal and is in the context menu of folders. `error`
-/// says why the last change failed, and is empty when it did not.
+/// Whether Otter is the default terminal, is in the context menu of folders and starts with
+/// Windows for its shortcut. `error` says why the last change failed, and is empty when it did not.
 export global Integration {
     in property <bool> is-default;
     in property <bool> in-context-menu;
+    in property <bool> opens-when-closed;
     in property <string> error;
 
     callback make-default();
     callback restore-default();
     callback toggle-context-menu();
+    callback toggle-background();
 }
 
 /// The global shortcut that brings Otter to the front. While `recording`, the next keys

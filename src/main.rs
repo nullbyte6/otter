@@ -5,6 +5,7 @@
 mod app;
 mod appearance;
 mod arguments;
+mod background;
 mod colors;
 mod elevation;
 mod fade;
@@ -94,7 +95,7 @@ fn main() -> Result<(), Failure> {
 }
 
 /// What the arguments ask the first tab to show: the console that Windows started Otter
-/// for or a shell. Nothing when they only asked for a text or the awaited console never
+/// for or a shell. Nothing when they asked for no window or the awaited console never
 /// arrived. Arguments that cannot be followed end the program.
 fn first_tab() -> Option<FirstTab> {
     let request: Result<Request, String> =
@@ -108,6 +109,11 @@ fn first_tab() -> Option<FirstTab> {
         Ok(Request::Handoff) => {
             enter_user_folder();
             handoff::receive().map(FirstTab::Console)
+        }
+        Ok(Request::Listen) => {
+            enter_user_folder();
+            background::listen();
+            None
         }
         Ok(Request::Print(text)) => {
             arguments::print(&text);
@@ -180,6 +186,7 @@ fn maximize(window: &Weak<AppWindow>) {
     slint::Timer::single_shot(Duration::ZERO, move || {
         if let Some(window) = weak.upgrade() {
             window.window().with_winit_window(|shown: &WinitWindow| {
+                background::mark(shown);
                 center(shown);
                 shown.set_maximized(true);
             });

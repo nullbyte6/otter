@@ -49,7 +49,7 @@ Command blocks and the history work in PowerShell 7 and Git Bash.
 
 | Keys | Action |
 | --- | --- |
-| `Win` + `Enter` | Bring Otter to the front from any window, while it runs; change it at the top of the settings |
+| `Win` + `Enter` | Bring Otter to the front from any window, while it runs; change it at the top of the settings, where it can also open Otter while closed |
 | `Ctrl` + `K` | Command palette, with every setting and shell |
 | `Ctrl` + `T` | New tab |
 | `Ctrl` + `W` | Close the tab |

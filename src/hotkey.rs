@@ -97,6 +97,14 @@ pub fn connect(window: &AppWindow) {
     thread::spawn(watch_keyboard);
 }
 
+/// Runs an action whenever a shortcut is pressed, without a window, for as long as the
+/// program lives.
+pub fn listen(shortcut: Shortcut, action: impl Fn() + Send + Sync + 'static) {
+    use_shortcut(shortcut);
+    let _ = ACTION.set(Box::new(action));
+    watch_keyboard();
+}
+
 /// Watches for another shortcut from now on.
 pub fn use_shortcut(shortcut: Shortcut) {
     *CURRENT.lock().unwrap_or_else(PoisonError::into_inner) = Some(shortcut);

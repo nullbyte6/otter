@@ -17,6 +17,7 @@ Options:
   --safe             Run every tab as CMD inside the Pangolin sandbox, without network and
                      sharing only the folder of --folder
   --net              Let the sandbox of --safe reach the network
+  --background       Open no window and watch for the global shortcut, as started with Windows
   --admin            Run as administrator, in a window of its own, after Windows asks
   -h, --help         Show this help
   -V, --version      Show the version";
@@ -45,6 +46,8 @@ pub enum Request {
     Open(Options),
     /// Take the console that Windows started Otter for.
     Handoff,
+    /// Watch for the global shortcut without a window.
+    Listen,
     /// Write a text and end.
     Print(String),
 }
@@ -64,6 +67,7 @@ pub fn parse<I: IntoIterator<Item = OsString>>(arguments: I) -> Result<Request, 
                 let version: &str = env!("CARGO_PKG_VERSION");
                 return Ok(Request::Print(format!("Otter {version}")));
             }
+            "--background" => return Ok(Request::Listen),
             "--safe" => safe = true,
             "--net" => network = true,
             "--admin" => options.admin = true,

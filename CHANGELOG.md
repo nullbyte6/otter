@@ -4,6 +4,8 @@
 
 - Update the global shortcut, now `Win`+`Enter` instead of `Win`+`O`, and let it be changed
   at the top of the settings.
+- Add a switch next to it so that it also opens Otter while closed, with a process without
+  window that starts with Windows.
 - Add the command line arguments `--cmd`, `--profile`, `--folder`, `--help` and `--version`.
 - Add `--safe`, which runs every tab inside the Pangolin sandbox, and `--net` to give it
   the network.
