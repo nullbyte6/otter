@@ -6,6 +6,7 @@ use otter_core::Session;
 use slint::{Model, VecModel};
 
 use crate::TabInfo;
+use crate::elevation;
 use crate::selection::Selection;
 
 /// A shell, the name of its profile and its selection.
@@ -37,12 +38,14 @@ pub fn update_bar(bar: &VecModel<TabInfo>, tabs: &[Tab], active: usize) {
             bar.set_row_data(row, closing);
         }
     }
+    let elevated: bool = elevation::is_elevated();
     for (index, tab) in tabs.iter().enumerate() {
         let info: TabInfo = TabInfo {
             id: tab.id,
             title: tab.title().into(),
             active: index == active,
             closing: false,
+            elevated,
         };
         match row_of(bar, tab.id) {
             Some(row) if bar.row_data(row).as_ref() != Some(&info) => bar.set_row_data(row, info),

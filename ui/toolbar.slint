@@ -9,6 +9,7 @@ export struct TabInfo {
     title: string,
     active: bool,
     closing: bool,
+    elevated: bool,
 }
 
 /// A tab of the bar, which grows when it opens and shrinks when it closes, after which
@@ -47,9 +48,22 @@ component TabButton inherits Rectangle {
         clicked => { root.selected(); }
     }
 
+    if root.tab.elevated: Path {
+        x: 10px;
+        y: (parent.height - self.height) / 2;
+        width: 16px * Look.scale;
+        height: self.width;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 12 3 L 20 6 L 20 11 C 20 16 16.5 19.5 12 21 C 7.5 19.5 4 16 4 11 L 4 6 Z";
+        stroke: root.tab.active ? Look.accent : Look.muted;
+        stroke-width: 1.6px;
+        fill: transparent;
+    }
+
     Label {
-        x: 12px;
-        width: max(0px, parent.width - close.width - 20px);
+        x: root.tab.elevated ? 16px + 16px * Look.scale : 12px;
+        width: max(0px, parent.width - self.x - close.width - 8px);
         height: 100%;
         text: root.tab.title;
         color: root.tab.active ? Look.text : Look.muted;

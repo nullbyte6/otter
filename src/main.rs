@@ -6,6 +6,7 @@ mod app;
 mod appearance;
 mod arguments;
 mod colors;
+mod elevation;
 mod fade;
 mod folder_picker;
 mod fonts;
@@ -30,6 +31,7 @@ mod toolbar;
 mod update;
 
 use std::cell::RefCell;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -97,6 +99,10 @@ fn first_tab() -> Option<FirstTab> {
     let request: Result<Request, String> =
         arguments::parse(std::env::args_os().skip(1)).and_then(check_profile);
     match request {
+        Ok(Request::Open(options)) if options.admin && !elevation::is_elevated() => {
+            open_elevated(options.folder);
+            None
+        }
         Ok(Request::Open(options)) => Some(FirstTab::Shell(options)),
         Ok(Request::Handoff) => {
             enter_user_folder();
@@ -110,6 +116,22 @@ fn first_tab() -> Option<FirstTab> {
             arguments::print_error(&message);
             std::process::exit(2)
         }
+    }
+}
+
+/// Starts Otter again as administrator, with the same arguments. The folder is repeated
+/// as an absolute one, since the new Otter may start somewhere else.
+fn open_elevated(folder: Option<PathBuf>) {
+    let mut arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if let Some(folder) = folder.and_then(|path: PathBuf| std::path::absolute(path).ok()) {
+        arguments.push("--folder".into());
+        arguments.push(folder.into_os_string());
+    }
+    if let Err(error) = elevation::start_elevated(&arguments) {
+        arguments::print_error(&format!(
+            "Windows did not start it as administrator: {error}"
+        ));
+        std::process::exit(2)
     }
 }
 

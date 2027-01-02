@@ -17,6 +17,7 @@ Options:
   --safe             Run every tab as CMD inside the Pangolin sandbox, without network and
                      sharing only the folder of --folder
   --net              Let the sandbox of --safe reach the network
+  --admin            Run as administrator, in a window of its own, after Windows asks
   -h, --help         Show this help
   -V, --version      Show the version";
 
@@ -35,6 +36,7 @@ pub struct Options {
     pub folder: Option<PathBuf>,
     pub profile: Option<String>,
     pub command: Option<String>,
+    pub admin: bool,
 }
 
 /// What Otter was started for.
@@ -64,6 +66,7 @@ pub fn parse<I: IntoIterator<Item = OsString>>(arguments: I) -> Result<Request, 
             }
             "--safe" => safe = true,
             "--net" => network = true,
+            "--admin" => options.admin = true,
             "--cmd" => options.command = Some(text_value(&mut arguments, &name)?),
             "--profile" => options.profile = Some(text_value(&mut arguments, &name)?),
             "--folder" => {
@@ -73,6 +76,9 @@ pub fn parse<I: IntoIterator<Item = OsString>>(arguments: I) -> Result<Request, 
             _ if name.eq_ignore_ascii_case("-Embedding") => return Ok(Request::Handoff),
             _ => return Err(format!("unknown argument {name}, see --help")),
         }
+    }
+    if safe && options.admin {
+        return Err("--admin does not work with --safe".to_string());
     }
     if safe {
         enter_sandbox(network, options.folder.as_deref())?;
