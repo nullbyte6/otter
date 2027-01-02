@@ -2,6 +2,7 @@
 
 ## v27.01 - 2027-01-01
 
+- Add the GitHub Dark, GitHub Dark Dimmed, GitHub Light Dimmed and GitHub Light color themes.
 - Add making Otter the default terminal of Windows, and restoring the previous one, from
   the settings and the command palette.
 - Add "Open in Otter" to the context menu of folders, turned on in the same places.
