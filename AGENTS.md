@@ -71,7 +71,15 @@ After completing a task, create **2 to 4 meaningful Git commits**, provided the 
 3. Replace the binary of the latest release: `gh release upload <tag> target/release/otter.exe --clobber`, where `<tag>` comes from `gh release view --json tagName`.
 4. Check that the digest of `gh release view --json assets` matches the SHA-256 of the built executable.
 
-Do not create a new release or tag unless explicitly requested. If a step fails, report it instead of forcing it.
+Do not create a new release unless explicitly requested, nor any tag other than the monthly release tags below. If a step fails, report it instead of forcing it.
+
+#### Release tags
+Every commit must be contained in the release tag of its month: `vyy.MM`, from the commit date (`v27.01` for January 2027, `v26.12` for December 2026). A tag names a single commit, so each monthly tag points to the last commit of its month on `main`.
+
+- After every push to `main`, move or create, **on the remote**, the tag of each month that received commits. This is part of the push and needs no further permission.
+- Use `gh api` on `repos/nullbyte6/otter/git/refs`: `PATCH refs/tags/vyy.MM` with `force=true` to move a tag, `POST refs` to create it.
+- Then run `git fetch origin --tags --force` and check with `git ls-remote --tags origin` that the remote tags are correct.
+- This rule does not permit creating, editing, or deleting GitHub releases.
 
 Before committing, inspect the working tree and stage only files belonging to the current task. Preserve all pre-existing user changes. If a file contains unrelated user changes that cannot be safely separated, do not commit them and explain the conflict. If a Git operation fails, report it instead of forcing the commit.
 
