@@ -14,7 +14,6 @@ mod fonts;
 mod handoff;
 mod history;
 mod hotkey;
-mod install;
 mod integration;
 mod keyboard;
 mod layout;
@@ -45,6 +44,7 @@ use app::{FirstTab, Terminal, request_refresh};
 use arguments::{Options, Request};
 use hotkey::Shortcut;
 use keyboard::Modifiers;
+use reef_core::{App, install};
 use renderer::Renderer;
 use slint::wgpu_30::{WGPUConfiguration, wgpu};
 use slint::winit_030::WinitWindowAccessor;
@@ -54,6 +54,13 @@ use slint::{ComponentHandle, GraphicsAPI, RenderingState, SharedString, Weak};
 
 slint::include_modules!();
 
+/// Otter as Reef needs to know it to install and update it.
+const APP: App = App {
+    name: "Otter",
+    executable: "otter.exe",
+    repository: "nullbyte6/otter",
+};
+
 /// Failure that stops Otter.
 type Failure = Box<dyn std::error::Error>;
 
@@ -62,7 +69,7 @@ type Shared = Rc<RefCell<Option<Terminal>>>;
 
 /// Opens the window and runs until the shell ends or the window closes.
 fn main() -> Result<(), Failure> {
-    install::remove_download();
+    unsafe { install::remove_download(&APP) };
     let Some(first) = first_tab() else {
         return Ok(());
     };
@@ -103,7 +110,7 @@ fn first_tab() -> Option<FirstTab> {
     let request: Result<Request, String> =
         arguments::parse(std::env::args_os().skip(1)).and_then(check_profile);
     match request {
-        Ok(Request::Open(_)) if install::hand_over() => None,
+        Ok(Request::Open(_)) if install::hand_over(&APP) => None,
         Ok(Request::Open(options)) if options.admin && !elevation::is_elevated() => {
             open_elevated(options.folder);
             None

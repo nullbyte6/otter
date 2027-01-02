@@ -2,6 +2,7 @@
 
 ## v27.01 - 2027-01-02
 
+- Update the installation to use `reef-core`, shared with the other apps.
 - Add installing a downloaded Otter in `%NB6_HOME%\bin`, by default `.nb6` in the user
   folder, on its first start: it is added to the `PATH`, opened from there, and the
   download is removed.
