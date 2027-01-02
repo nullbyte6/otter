@@ -63,7 +63,15 @@ After completing a task, create **2 to 4 meaningful Git commits**, provided the 
   - `Fix` for bug fixes or refactoring.
 - Do not create empty commits or artificial changes.
 - Do not amend, squash, reset, or rewrite existing commits unless explicitly requested.
-- Do not push to a remote repository unless explicitly instructed.
+- After the commits of a task, always push them and update the binary of the latest release, as described below.
+
+### Publishing after the commits
+1. Build with `cargo build --release`, from the committed code.
+2. Push the current branch: `git push origin main`.
+3. Replace the binary of the latest release: `gh release upload <tag> target/release/otter.exe --clobber`, where `<tag>` comes from `gh release view --json tagName`.
+4. Check that the digest of `gh release view --json assets` matches the SHA-256 of the built executable.
+
+Do not create a new release or tag unless explicitly requested. If a step fails, report it instead of forcing it.
 
 Before committing, inspect the working tree and stage only files belonging to the current task. Preserve all pre-existing user changes. If a file contains unrelated user changes that cannot be safely separated, do not commit them and explain the conflict. If a Git operation fails, report it instead of forcing the commit.
 
@@ -81,6 +89,7 @@ In the final response:
 - State which files were modified.
 - Report the verification actually performed and its results.
 - List the commits created, with their abbreviated hashes and messages.
+- State whether the push and the release upload succeeded.
 - Mention any unresolved issues or limitations.
 
 Keep the final response concise.
