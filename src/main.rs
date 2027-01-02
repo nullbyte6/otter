@@ -90,7 +90,7 @@ fn main() -> Result<(), Failure> {
     connect_paste(&window, &terminal);
     connect_history(&window, &terminal);
     connect_palette(&window, &terminal);
-    update::remove_replaced();
+    reef_core::update::remove_replaced();
     update::connect(&window);
     integration::connect(&window);
     hotkey::connect(&window);
