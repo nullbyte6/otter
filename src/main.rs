@@ -14,6 +14,7 @@ mod fonts;
 mod handoff;
 mod history;
 mod hotkey;
+mod install;
 mod integration;
 mod keyboard;
 mod layout;
@@ -61,6 +62,7 @@ type Shared = Rc<RefCell<Option<Terminal>>>;
 
 /// Opens the window and runs until the shell ends or the window closes.
 fn main() -> Result<(), Failure> {
+    install::remove_download();
     let Some(first) = first_tab() else {
         return Ok(());
     };
@@ -101,6 +103,7 @@ fn first_tab() -> Option<FirstTab> {
     let request: Result<Request, String> =
         arguments::parse(std::env::args_os().skip(1)).and_then(check_profile);
     match request {
+        Ok(Request::Open(_)) if install::hand_over() => None,
         Ok(Request::Open(options)) if options.admin && !elevation::is_elevated() => {
             open_elevated(options.folder);
             None

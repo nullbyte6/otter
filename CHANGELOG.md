@@ -1,5 +1,11 @@
 # Changelog
 
+## v27.01 - 2027-01-02
+
+- Add installing a downloaded Otter in `%NB6_HOME%\bin`, by default `.nb6` in the user
+  folder, on its first start: it is added to the `PATH`, opened from there, and the
+  download is removed.
+
 ## v27.01 - 2027-01-01
 
 - Update the global shortcut, now `Win`+`Enter` instead of `Win`+`O`, and let it be changed
