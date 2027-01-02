@@ -1,8 +1,9 @@
 //! A shell running inside a Windows pseudoconsole, or a console handed over by Windows.
 
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -23,11 +24,12 @@ const READ_SIZE: usize = 64 * 1024;
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 /// What a session runs: a program with its arguments, in a folder or, without one, in the
-/// folder of the caller.
+/// folder of the caller. The added folder goes at the end of its `PATH`.
 pub struct Launch {
     pub program: String,
     pub arguments: Vec<String>,
     pub folder: Option<PathBuf>,
+    pub added_path: Option<PathBuf>,
 }
 
 /// What the size of a session is told to, and what ends its programs.
@@ -68,6 +70,9 @@ impl Session {
         }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
+        if let Some(folder) = &launch.added_path {
+            add_to_path(&mut command, folder);
+        }
         let mut child: Box<dyn Child + Send + Sync> = pair.slave.spawn_command(command)?;
         let killer: Box<dyn ChildKiller + Send + Sync> = child.clone_killer();
         let reader: Box<dyn Read + Send> = pair.master.try_clone_reader()?;
@@ -291,6 +296,14 @@ impl Drop for Session {
             let _ = killer.kill();
         }
     }
+}
+
+/// Puts a folder after the ones where a command looks for programs, so that it hides none.
+fn add_to_path(command: &mut CommandBuilder, folder: &Path) {
+    let mut path: OsString = command.get_env("PATH").unwrap_or_default().to_os_string();
+    path.push(";");
+    path.push(folder);
+    command.env("PATH", path);
 }
 
 /// Size of the pseudoconsole for a grid.

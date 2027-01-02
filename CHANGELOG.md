@@ -2,6 +2,8 @@
 
 ## v27.01 - 2027-01-01
 
+- Fix `otter`, and the programs next to it, not being found by the shells, whose `PATH` now
+  ends with the folder of Otter.
 - Add the GitHub Dark, GitHub Dark Dimmed, GitHub Light Dimmed and GitHub Light color themes.
 - Add making Otter the default terminal of Windows, and restoring the previous one, from
   the settings and the command palette.

@@ -53,6 +53,12 @@ pub enum FirstTab {
     Console(Handoff),
 }
 
+/// The folder of the running executable, which the shells can then call Otter from.
+fn own_folder() -> Option<PathBuf> {
+    let executable: PathBuf = std::env::current_exe().ok()?;
+    executable.parent().map(Path::to_path_buf)
+}
+
 /// What exists once the graphics device is ready.
 ///
 /// There is always at least one tab until the window closes.
@@ -158,6 +164,7 @@ impl Terminal {
             program: profile.program.clone(),
             arguments: profile.arguments.clone(),
             folder: folder.or_else(|| self.settings.start_folders.get(&profile.name).cloned()),
+            added_path: own_folder(),
         };
         let name: String = profile.name.clone();
         let id: i32 = self.next_id;
