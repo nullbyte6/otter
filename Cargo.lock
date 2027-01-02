@@ -4117,6 +4117,7 @@ dependencies = [
 [[package]]
 name = "reef-core"
 version = "27.1.0"
+source = "git+https://github.com/nullbyte6/reef?rev=1daa98e16a0ff7fb01b3699ea79191014694dfc1#1daa98e16a0ff7fb01b3699ea79191014694dfc1"
 dependencies = [
  "dirs",
  "humantime",

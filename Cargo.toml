@@ -12,7 +12,7 @@ dirs = "7.0.0"
 glyphon = "0.12"
 slint = { version = "~1.19", features = ["renderer-femtovg-wgpu", "unstable-wgpu-30", "unstable-fontique-012", "unstable-winit-030"] }
 otter-core = { path = "crates/otter-core" }
-reef-core = { path = "../reef/crates/reef-core" }
+reef-core = { git = "https://github.com/nullbyte6/reef", rev = "1daa98e16a0ff7fb01b3699ea79191014694dfc1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rfd = "0.18"
