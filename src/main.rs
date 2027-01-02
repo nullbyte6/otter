@@ -4,6 +4,7 @@
 
 mod app;
 mod appearance;
+mod arguments;
 mod colors;
 mod fade;
 mod folder_picker;
@@ -37,6 +38,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 use app::{FirstTab, Terminal, request_refresh};
+use arguments::{Options, Request};
 use keyboard::Modifiers;
 use renderer::Renderer;
 use slint::wgpu_30::{WGPUConfiguration, wgpu};
@@ -89,32 +91,43 @@ fn main() -> Result<(), Failure> {
 }
 
 /// What the arguments ask the first tab to show: the console that Windows started Otter
-/// for, a folder or the default shell. Nothing when the awaited console never arrived.
+/// for or a shell. Nothing when they only asked for a text or the awaited console never
+/// arrived. Arguments that cannot be followed end the program.
 fn first_tab() -> Option<FirstTab> {
-    let mut arguments: std::env::ArgsOs = std::env::args_os();
-    arguments.next();
-    match arguments.next() {
-        Some(argument) if argument.eq_ignore_ascii_case("-Embedding") => {
+    let request: Result<Request, String> =
+        arguments::parse(std::env::args_os().skip(1)).and_then(check_profile);
+    match request {
+        Ok(Request::Open(options)) => Some(FirstTab::Shell(options)),
+        Ok(Request::Handoff) => {
             enter_user_folder();
             handoff::receive().map(FirstTab::Console)
         }
-        Some(argument) if argument == "--folder" => {
-            let folder: Option<PathBuf> = arguments
-                .next()
-                .map(|path: std::ffi::OsString| menu_folder(path.as_ref()));
-            Some(folder.map_or(FirstTab::Shell, FirstTab::Folder))
+        Ok(Request::Print(text)) => {
+            arguments::print(&text);
+            None
         }
-        _ => Some(FirstTab::Shell),
+        Err(message) => {
+            arguments::print_error(&message);
+            std::process::exit(2)
+        }
     }
 }
 
-/// The folder named by the context menu. The closing backslash of a drive escapes the
-/// quote after it, which then arrives as part of the name.
-fn menu_folder(path: &std::path::Path) -> PathBuf {
-    match path.to_str().and_then(|text: &str| text.strip_suffix('"')) {
-        Some(drive) => PathBuf::from(format!("{drive}\\")),
-        None => path.to_path_buf(),
+/// Refuses a shell or a sandbox that is not on this computer while it can still be told to
+/// the caller.
+fn check_profile(request: Request) -> Result<Request, String> {
+    if arguments::sandbox().is_some() && !profiles::is_on_path(profiles::SANDBOX_PROGRAM) {
+        return Err("--safe needs Pangolin on the PATH".to_string());
     }
+    if let Request::Open(Options {
+        profile: Some(name),
+        ..
+    }) = &request
+        && profiles::position(&profiles::detect(), name).is_none()
+    {
+        return Err(format!("there is no shell called {name}"));
+    }
+    Ok(request)
 }
 
 /// Leaves the folder of Windows, where COM starts programs, for the one of the user.
@@ -495,7 +508,9 @@ fn open_when_ready(
         let Ok(renderer) = receiver.try_recv() else {
             return;
         };
-        let first: FirstTab = first.take().unwrap_or(FirstTab::Shell);
+        let first: FirstTab = first
+            .take()
+            .unwrap_or_else(|| FirstTab::Shell(Options::default()));
         match Terminal::new(renderer, weak.clone(), Arc::clone(&pending), first) {
             Ok(opened) => {
                 *terminal.borrow_mut() = Some(opened);

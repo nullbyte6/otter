@@ -12,6 +12,7 @@ use otter_core::{CursorShape, Handoff, Launch, Position, Session, Snapshot};
 use slint::{ComponentHandle, ModelRc, PhysicalSize, VecModel, Weak};
 
 use crate::appearance;
+use crate::arguments::Options;
 use crate::colors::{Rgb, Scheme};
 use crate::fade::{Colors, Fade};
 use crate::history::{self, History};
@@ -45,10 +46,8 @@ const INITIAL_SIZE: (usize, usize) = (80, 24);
 
 /// What the first tab of the window shows.
 pub enum FirstTab {
-    /// The default shell.
-    Shell,
-    /// The default shell, started in a folder.
-    Folder(PathBuf),
+    /// A shell, as the arguments asked for it.
+    Shell(Options),
     /// A console that Windows handed over.
     Console(Handoff),
 }
@@ -133,13 +132,26 @@ impl Terminal {
         };
         terminal.apply_font();
         match first {
-            FirstTab::Shell => terminal.open_tab()?,
-            FirstTab::Folder(folder) => {
-                terminal.open_shell(terminal.default_index(), Some(folder))?
-            }
+            FirstTab::Shell(options) => terminal.open_first(options)?,
             FirstTab::Console(handoff) => terminal.adopt(handoff)?,
         }
         Ok(terminal)
+    }
+
+    /// Opens the first tab with the shell and folder asked for, or else the default ones,
+    /// and types there the asked command.
+    fn open_first(&mut self, options: Options) -> Result<(), Box<dyn Error>> {
+        let index: usize = options
+            .profile
+            .and_then(|name: String| profiles::position(&self.profiles, &name))
+            .unwrap_or_else(|| self.default_index());
+        self.open_shell(index, options.folder)?;
+        if let Some(command) = options.command
+            && let Some(tab) = self.tabs.last()
+        {
+            tab.session.send(format!("{command}\r").as_bytes());
+        }
+        Ok(())
     }
 
     /// Starts the default shell in a new tab and shows it.

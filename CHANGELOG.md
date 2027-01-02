@@ -2,6 +2,9 @@
 
 ## v27.01 - 2027-01-01
 
+- Add the command line arguments `--cmd`, `--profile`, `--folder`, `--help` and `--version`.
+- Add `--safe`, which runs every tab inside the Pangolin sandbox, and `--net` to give it
+  the network.
 - Fix `otter`, and the programs next to it, not being found by the shells, whose `PATH` now
   ends with the folder of Otter.
 - Add the GitHub Dark, GitHub Dark Dimmed, GitHub Light Dimmed and GitHub Light color themes.

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use winreg::RegKey;
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
+use crate::arguments::{self, Sandbox};
 use crate::shell_integration;
 
 /// Registry key that lists the distributions of WSL.
@@ -16,6 +17,9 @@ const GIT_KEY: &str = r"SOFTWARE\GitForWindows";
 /// Start of the names of the distributions that Docker keeps for itself.
 const DOCKER_PREFIX: &str = "docker-desktop";
 
+/// The program that runs a shell inside a sandbox.
+pub const SANDBOX_PROGRAM: &str = "pangolin.exe";
+
 /// A shell that a tab can run.
 pub struct Profile {
     pub name: String,
@@ -24,8 +28,12 @@ pub struct Profile {
 }
 
 /// The shells of this computer: PowerShell 7 and Git Bash when installed, the command
-/// prompt and one for each distribution of WSL. The first one is the default of a new installation.
+/// prompt and one for each distribution of WSL. The first one is the default of a new
+/// installation. With `--safe` there is only the command prompt inside the sandbox.
 pub fn detect() -> Vec<Profile> {
+    if let Some(sandbox) = arguments::sandbox() {
+        return vec![sandboxed_prompt(sandbox)];
+    }
     let mut profiles: Vec<Profile> = Vec::new();
     if is_on_path("pwsh.exe") {
         profiles.push(Profile {
@@ -50,6 +58,31 @@ pub fn detect() -> Vec<Profile> {
         name,
     }));
     profiles
+}
+
+/// The command prompt run by Pangolin, the only shell of Windows that works in its sandbox.
+fn sandboxed_prompt(sandbox: &Sandbox) -> Profile {
+    let mut arguments: Vec<String> = vec!["run".to_string(), "--no-config".to_string()];
+    if sandbox.network {
+        arguments.push("--net".to_string());
+    }
+    if let Some(folder) = &sandbox.folder {
+        arguments.push("--workspace".to_string());
+        arguments.push(folder.to_string_lossy().into_owned());
+    }
+    arguments.extend(["--", "cmd.exe", "/d"].map(String::from));
+    Profile {
+        name: "CMD".to_string(),
+        program: SANDBOX_PROGRAM.to_string(),
+        arguments,
+    }
+}
+
+/// The place of the shell with a name, whatever its capitals.
+pub fn position(profiles: &[Profile], name: &str) -> Option<usize> {
+    profiles
+        .iter()
+        .position(|profile: &Profile| profile.name.eq_ignore_ascii_case(name))
 }
 
 /// The bash of Git for Windows, with its startup file written to the folder of Otter.
@@ -81,7 +114,7 @@ fn git_bash() -> Option<Profile> {
 }
 
 /// Whether a program is in one of the folders where Windows looks for programs.
-fn is_on_path(program: &str) -> bool {
+pub fn is_on_path(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|paths: std::ffi::OsString| {
         std::env::split_paths(&paths)
             .any(|folder: PathBuf| std::fs::symlink_metadata(folder.join(program)).is_ok())

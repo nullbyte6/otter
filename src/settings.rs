@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::Setting;
+use crate::arguments;
 use crate::profiles::Profile;
 use crate::themes::AUTOMATIC;
 
@@ -96,13 +97,14 @@ impl Default for Settings {
 
 impl Settings {
     /// Reads the saved choices, or takes the default ones, with fonts that are installed
-    /// and a shell that is found.
+    /// and a shell that is found. The sandbox leaves the chosen shell as it is.
     pub fn load(fonts: &Fonts, profiles: &[Profile]) -> Self {
         let mut settings: Self = Self::read();
         keep_installed(&mut settings.terminal_font, &fonts.terminal);
         keep_installed(&mut settings.interface_font, &fonts.interface);
         keep_installed(&mut settings.color_theme, &fonts.themes);
-        if settings.profile(profiles).is_none()
+        if arguments::sandbox().is_none()
+            && settings.profile(profiles).is_none()
             && let Some(first) = profiles.first()
         {
             settings.default_profile.clone_from(&first.name);
